@@ -7,8 +7,9 @@ export const metadata: Metadata = {
   description:
     "Security posture, Intune configuration, reporting, and Microsoft 365 automation dashboard.",
   icons: {
-    icon: "/cloptyx-logo.png",
-    apple: "/cloptyx-logo.png",
+    icon: [{ url: "/cloptyx-icon.png", type: "image/png", sizes: "512x512" }],
+    shortcut: "/cloptyx-icon.png",
+    apple: [{ url: "/cloptyx-icon.png", type: "image/png", sizes: "512x512" }],
   },
 };
 
