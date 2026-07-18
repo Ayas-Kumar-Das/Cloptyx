@@ -13,7 +13,7 @@ http://localhost:3000/api/auth/callback/azure-ad
 After Vercel creates the production domain, also add:
 
 ```txt
-https://YOUR-PROJECT.vercel.app/api/auth/callback/azure-ad
+https://cloptyx.vercel.app/api/auth/callback/azure-ad
 ```
 
 This callback comes from NextAuth's Azure AD provider id: `azure-ad`.
@@ -74,7 +74,7 @@ The current dashboard requests additional read-only permissions for its live mod
 
 Add the same variable names in Vercel under **Project Settings → Environment Variables**, but use the deployed HTTPS address for `NEXTAUTH_URL`. Generate a different `NEXTAUTH_SECRET` for production. Keep `MICROSOFT_TENANT_ID=organizations`.
 
-The production callback address in Entra and `NEXTAUTH_URL` in Vercel must use the same Vercel production domain. Preview deployment domains are not configured automatically as authentication callbacks.
+Set `NEXTAUTH_URL=https://cloptyx.vercel.app`. The production callback address in Entra and `NEXTAUTH_URL` in Vercel must use this same production domain. Preview deployment domains are not configured automatically as authentication callbacks.
 
 ## Restart
 

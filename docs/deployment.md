@@ -29,7 +29,7 @@ The repository may be public for portfolio testing, but no secrets may be commit
 4. Add these production environment variables:
 
 ```txt
-NEXTAUTH_URL=https://YOUR-PROJECT.vercel.app
+NEXTAUTH_URL=https://cloptyx.vercel.app
 NEXTAUTH_SECRET=YOUR_NEW_RANDOM_PRODUCTION_SECRET
 MICROSOFT_CLIENT_ID=YOUR_ENTRA_APPLICATION_ID
 MICROSOFT_CLIENT_SECRET=YOUR_NEW_ENTRA_SECRET_VALUE
@@ -46,7 +46,7 @@ MICROSOFT_TENANT_ID=organizations
 3. Add this second Web redirect URI using the exact Vercel production domain:
 
 ```txt
-https://YOUR-PROJECT.vercel.app/api/auth/callback/azure-ad
+https://cloptyx.vercel.app/api/auth/callback/azure-ad
 ```
 
 4. Confirm the app supports **Accounts in any organizational directory**.
@@ -54,7 +54,7 @@ https://YOUR-PROJECT.vercel.app/api/auth/callback/azure-ad
 
 ## Verification
 
-1. Open `https://YOUR-PROJECT.vercel.app/api/health`; it should report `status: ok`.
+1. Open `https://cloptyx.vercel.app/api/health`; it should report `status: ok`.
 2. Open the production home page in a private browser window.
 3. Sign in with a Microsoft 365 organizational account.
 4. Confirm Microsoft returns to `/api/auth/callback/azure-ad` and then opens the tenant dashboard.

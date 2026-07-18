@@ -2,6 +2,8 @@
 
 Cloptyx is a multitenant Microsoft 365 security and management dashboard built with Next.js, TypeScript, Tailwind CSS, NextAuth, Recharts, and Microsoft Graph.
 
+Production: [https://cloptyx.vercel.app](https://cloptyx.vercel.app)
+
 ## Run locally
 
 ```powershell
