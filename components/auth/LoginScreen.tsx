@@ -23,9 +23,11 @@ const workspaceCoverage = ["Identity and access", "Security posture", "Intune an
 export function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [rememberMe, setRememberMe] = useState(false);
   const { resolvedTheme, toggleTheme } = useTheme();
 
   useEffect(() => {
+    setRememberMe(localStorage.getItem("cloptyx-remember-me") === "true");
     const error = new URLSearchParams(window.location.search).get("error");
     if (!error) return;
     const messages: Record<string, string> = {
@@ -49,7 +51,13 @@ export function LoginScreen() {
         setMessage(`Microsoft authentication is not configured: ${missing}.`);
         return;
       }
-      await signIn("azure-ad", { callbackUrl: "/dashboard/overview" });
+      if (rememberMe) localStorage.setItem("cloptyx-remember-me", "true");
+      else localStorage.removeItem("cloptyx-remember-me");
+      await signIn(
+        "azure-ad",
+        { callbackUrl: "/dashboard/overview" },
+        rememberMe ? undefined : { prompt: "login", max_age: "0" },
+      );
     } catch {
       setMessage("Microsoft sign-in is temporarily unavailable. Please try again.");
     } finally {
@@ -87,7 +95,12 @@ export function LoginScreen() {
           <h2 className="mt-2 text-2xl font-semibold text-slate-950 dark:text-white">Sign in to Cloptyx</h2>
           <p className="mt-3 max-w-md text-sm leading-6 text-slate-600 dark:text-slate-400">Sign in securely using your Microsoft 365 organizational account.</p>
 
-          <button onClick={login} disabled={loading} className="mt-8 flex h-12 w-full items-center justify-center gap-3 rounded-md bg-[#0f172a] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1e293b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-wait disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500">
+          <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-md border border-slate-200 bg-slate-50/70 p-3.5 transition hover:border-blue-300 dark:border-slate-700 dark:bg-slate-800/50 dark:hover:border-blue-700">
+            <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-blue-600" />
+            <span><span className="block text-sm font-medium text-slate-800 dark:text-slate-100">Remember me on this device</span><span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-slate-400">Allow Microsoft to reuse this browser&apos;s existing organizational session.</span></span>
+          </label>
+
+          <button onClick={login} disabled={loading} className="mt-4 flex h-12 w-full items-center justify-center gap-3 rounded-md bg-[#0f172a] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1e293b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-wait disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500">
             <MicrosoftLogo />{loading ? "Opening Microsoft..." : "Continue with Microsoft"}
           </button>
           {message && <p role="alert" className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-200">{message}</p>}
