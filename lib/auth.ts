@@ -1,6 +1,9 @@
 import type { NextAuthOptions } from "next-auth";
 import AzureADProvider from "next-auth/providers/azure-ad";
 import type { JWT } from "next-auth/jwt";
+import { configureProductionAuthUrl } from "@/lib/deployment";
+
+configureProductionAuthUrl();
 
 function hasRealValue(value: string | undefined) {
   return Boolean(value && !value.startsWith("PASTE_"));
