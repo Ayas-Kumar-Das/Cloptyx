@@ -4,7 +4,7 @@ import { loadDashboardSection } from "@/lib/graph/models";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ section: string }> }) {
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
-  if (!token?.tenantId || !token.accessToken) return Response.json({ error: "Authentication required" }, { status: 401 });
+  if (!token?.accessToken) return Response.json({ error: "Your Microsoft access token is unavailable. Sign out and sign in again." }, { status: 401 });
   const { section } = await context.params;
   const model = await loadDashboardSection(request, section);
   const status = model.state === "unauthenticated"

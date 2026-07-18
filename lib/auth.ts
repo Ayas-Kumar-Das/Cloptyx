@@ -12,6 +12,18 @@ const microsoftAuthConfigured =
 
 export const microsoftProviderId = "azure-ad";
 
+function tenantIdFromAccessToken(accessToken: unknown) {
+  if (typeof accessToken !== "string") return undefined;
+  try {
+    const payload = accessToken.split(".")[1];
+    if (!payload) return undefined;
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { tid?: unknown };
+    return typeof claims.tid === "string" ? claims.tid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function refreshAccessToken(token: JWT): Promise<JWT> {
   if (!token.refreshToken) return { ...token, authError: "RefreshTokenMissing" };
   try {
@@ -85,7 +97,7 @@ export const authOptions: NextAuthOptions = {
         token.accessToken = account.access_token;
         token.refreshToken = account.refresh_token;
         token.accessTokenExpires = account.expires_at ? account.expires_at * 1000 : Date.now() + 3600 * 1000;
-        token.tenantId = account.tenant_id as string | undefined;
+        token.tenantId = (account.tenant_id as string | undefined) ?? tenantIdFromAccessToken(account.access_token);
       }
 
       if (profile) {

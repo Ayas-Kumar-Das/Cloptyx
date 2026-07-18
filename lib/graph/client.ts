@@ -32,7 +32,13 @@ function failure(status: number, code?: string, graphMessage?: string, retryAfte
 async function context(request: NextRequest) {
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
   const accessToken = typeof token?.accessToken === "string" ? token.accessToken : null;
-  const tenantId = typeof token?.tenantId === "string" ? token.tenantId : null;
+  const tenantId = typeof token?.tenantId === "string"
+    ? token.tenantId
+    : typeof token?.organizationId === "string"
+      ? token.organizationId
+      : typeof token?.sub === "string"
+        ? token.sub
+        : null;
   return { accessToken, tenantId };
 }
 

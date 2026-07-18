@@ -40,8 +40,19 @@ export function DashboardSection({ section }: { section: string }) {
     setLoading(true);
     fetch(`/api/dashboard/${section}${requestId ? `?refresh=${requestId}` : ""}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const payload = (await response.json()) as { data?: DashboardSectionModel };
-        if (!payload.data) throw new Error("Invalid dashboard response");
+        const payload = (await response.json()) as { data?: DashboardSectionModel; error?: string | { message?: string; state?: DashboardSectionModel["state"] } };
+        if (!payload.data) {
+          const message = typeof payload.error === "string" ? payload.error : payload.error?.message ?? `Dashboard request failed (${response.status})`;
+          const state = typeof payload.error === "object" && payload.error?.state
+            ? payload.error.state
+            : response.status === 401
+              ? "unauthenticated"
+              : response.status === 403
+                ? "permission"
+                : "error";
+          setModel({ section, title: "Data unavailable", description: "Live Microsoft Graph data", source: "Microsoft Graph", state, message, fetchedAt: new Date().toISOString(), metrics: [], rows: [], charts: {} });
+          return;
+        }
         const safeModel = sanitizeModel(payload.data);
         clientCache.set(cacheKey, safeModel);
         setModel(safeModel);
