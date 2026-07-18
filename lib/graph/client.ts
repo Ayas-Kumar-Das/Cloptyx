@@ -1,0 +1,100 @@
+import type { NextRequest } from "next/server";
+import { getToken } from "next-auth/jwt";
+import type { GraphCollection, GraphFailure, GraphResult } from "./types";
+
+const GRAPH_ROOT = "https://graph.microsoft.com/v1.0";
+const REQUEST_TIMEOUT_MS = 15_000;
+const CACHE_TTL_MS = 60_000;
+const MAX_PAGES = 20;
+
+type CacheEntry = { expiresAt: number; fetchedAt: string; value: unknown };
+const responseCache = new Map<string, CacheEntry>();
+const inFlightRequests = new Map<string, Promise<GraphResult<unknown>>>();
+
+function failure(status: number, code?: string, graphMessage?: string, retryAfterSeconds?: number): GraphFailure {
+  if (status === 401) return { state: "unauthenticated", status, code, message: "Your Microsoft session expired. Sign in again." };
+  if (status === 403) {
+    const license = /license|subscription|premium/i.test(`${code ?? ""} ${graphMessage ?? ""}`);
+    return {
+      state: license ? "license" : "permission",
+      status,
+      code,
+      message: license
+        ? "This tenant may not have the Microsoft license required for this data."
+        : "Cloptyx does not currently have permission to read this data.",
+    };
+  }
+  if (status === 404) return { state: "license", status, code, message: "This Microsoft Graph resource is unavailable for the tenant." };
+  if (status === 429) return { state: "throttled", status, code, retryAfterSeconds, message: "Microsoft Graph is throttling requests. Retry shortly." };
+  return { state: "error", status, code, message: status >= 500 ? "Microsoft Graph is temporarily unavailable." : graphMessage || "The Microsoft Graph request failed." };
+}
+
+async function context(request: NextRequest) {
+  const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
+  const accessToken = typeof token?.accessToken === "string" ? token.accessToken : null;
+  const tenantId = typeof token?.tenantId === "string" ? token.tenantId : null;
+  return { accessToken, tenantId };
+}
+
+export async function graphRequest<T>(request: NextRequest, pathOrUrl: string, options?: { cacheSeconds?: number }): Promise<GraphResult<T>> {
+  const { accessToken, tenantId } = await context(request);
+  if (!accessToken || !tenantId) return { ok: false, error: failure(401) };
+
+  const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${GRAPH_ROOT}${pathOrUrl}`;
+  const cacheSeconds = request.nextUrl.searchParams.has("refresh") ? 0 : options?.cacheSeconds ?? 60;
+  const cacheKey = `${tenantId}:${url}`;
+  const cached = responseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return { ok: true, data: cached.value as T, fetchedAt: cached.fetchedAt };
+
+  const activeRequest = inFlightRequests.get(cacheKey);
+  if (activeRequest) return activeRequest as Promise<GraphResult<T>>;
+
+  const operation = (async (): Promise<GraphResult<T>> => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; message?: string } } & T;
+      if (!response.ok) {
+        const retryAfter = Number(response.headers.get("retry-after"));
+        return { ok: false, error: failure(response.status, body.error?.code, body.error?.message, Number.isFinite(retryAfter) ? retryAfter : undefined) };
+      }
+      const fetchedAt = new Date().toISOString();
+      if (cacheSeconds > 0) responseCache.set(cacheKey, { expiresAt: Date.now() + Math.min(cacheSeconds * 1000, CACHE_TTL_MS), fetchedAt, value: body });
+      return { ok: true, data: body, fetchedAt };
+    } catch (error) {
+      return { ok: false, error: { state: "error", status: 0, code: error instanceof Error && error.name === "AbortError" ? "Timeout" : "NetworkError", message: error instanceof Error && error.name === "AbortError" ? "Microsoft Graph did not respond in time." : "Cloptyx could not reach Microsoft Graph." } };
+    } finally {
+      clearTimeout(timeout);
+    }
+  })();
+
+  inFlightRequests.set(cacheKey, operation as Promise<GraphResult<unknown>>);
+  try {
+    return await operation;
+  } finally {
+    inFlightRequests.delete(cacheKey);
+  }
+}
+
+export async function graphCollection<T>(request: NextRequest, path: string, options?: { cacheSeconds?: number }): Promise<GraphResult<GraphCollection<T>>> {
+  const items: T[] = [];
+  let next: string | null = path;
+  let fetchedAt = new Date().toISOString();
+  let page = 0;
+
+  while (next && page < MAX_PAGES) {
+    const result: GraphResult<{ value?: T[]; "@odata.nextLink"?: string }> = await graphRequest(request, next, options);
+    if (!result.ok) return result;
+    items.push(...(result.data.value ?? []));
+    fetchedAt = result.fetchedAt;
+    next = result.data["@odata.nextLink"] ?? null;
+    page += 1;
+  }
+
+  return { ok: true, data: { items, count: items.length }, fetchedAt };
+}
