@@ -3,150 +3,273 @@
 import {
   Activity,
   BarChart3,
-  CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   ClipboardCheck,
   Database,
+  Download,
   ExternalLink,
+  Eye,
   FileCheck2,
+  FileJson,
   LayoutDashboard,
   ListChecks,
   Search,
   ShieldCheck,
+  X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { ComplianceControl, ComplianceFramework, DashboardSectionModel } from "@/lib/graph/types";
+import { safeSpreadsheetCell } from "@/lib/compliance/content";
+import type { ComplianceControl, ComplianceControlStatus, ComplianceFramework, DashboardSectionModel } from "@/lib/graph/types";
 
 type ComplianceData = NonNullable<DashboardSectionModel["compliance"]>;
-type ViewId = "overview" | "regulations" | "actions" | "evidence" | "coverage" | "purview";
-type StatusFilter = "all" | ComplianceControl["status"];
+type ViewId = "overview" | "frameworks" | "actions" | "evidence" | "coverage" | "purview";
+type DrawerTab = "summary" | "evidence" | "recommendation" | "mappings" | "remediation" | "manual";
 
 const views: Array<{ id: ViewId; label: string; icon: typeof LayoutDashboard }> = [
-  { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "regulations", label: "Regulations", icon: FileCheck2 },
+  { id: "overview", label: "Executive view", icon: LayoutDashboard },
+  { id: "frameworks", label: "Framework assessments", icon: FileCheck2 },
   { id: "actions", label: "Improvement actions", icon: ListChecks },
-  { id: "evidence", label: "Evidence & testing", icon: Database },
+  { id: "evidence", label: "Evidence register", icon: Database },
   { id: "coverage", label: "Coverage", icon: BarChart3 },
   { id: "purview", label: "Purview tools", icon: ShieldCheck },
 ];
 
-const statusLabel = { passed: "Implemented", partial: "Partial", open: "Open" } as const;
-const statusStyle = {
+const statusLabel: Record<ComplianceControlStatus, string> = {
+  passed: "Implemented",
+  partial: "Partially implemented",
+  open: "Not implemented",
+  notApplicable: "Not applicable",
+  manual: "Manual verification required",
+  evidenceUnavailable: "Evidence unavailable",
+  permissionRequired: "Permission required",
+  licenseRequired: "License required",
+  error: "Assessment error",
+};
+
+const statusStyle: Record<ComplianceControlStatus, string> = {
   passed: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
   partial: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
   open: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300",
-} as const;
+  notApplicable: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+  manual: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
+  evidenceUnavailable: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300",
+  permissionRequired: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300",
+  licenseRequired: "bg-cyan-50 text-cyan-700 dark:bg-cyan-500/10 dark:text-cyan-300",
+  error: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300",
+};
+
+const frameworkCatalog = [
+  "NIST Cybersecurity Framework", "NIST SP 800-53", "CIS Microsoft 365 Foundations Benchmark", "CIS Controls",
+  "HIPAA Security Rule", "ISO 27001", "SOC 2", "PCI DSS", "GDPR", "Microsoft Cloud Security Benchmark",
+  "Zero Trust guidance", "CMMC", "FedRAMP", "Custom organization baseline",
+];
 
 const tooltipStyle = { backgroundColor: "var(--surface-raised)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 12 };
 
-function ScoreRing({ score, label }: { score: number | null; label: string }) {
-  const value = score ?? 0;
-  return <div className="grid place-items-center"><div className="grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(#2563eb ${value * 3.6}deg, var(--border) 0deg)` }}><div className="grid size-[104px] place-items-center rounded-full bg-[var(--surface)] text-center"><div><p className="text-3xl font-semibold tabular-nums text-slate-950 dark:text-white">{score === null ? "N/A" : `${score}%`}</p><p className="mt-1 text-[10px] font-semibold uppercase text-slate-500">{label}</p></div></div></div></div>;
+function downloadFile(name: string, type: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
-function OutcomeBar({ passed, partial, open }: { passed: number; partial: number; open: number }) {
-  const total = passed + partial + open;
-  const items = [
-    { label: "Implemented", value: passed, color: "bg-emerald-500" },
-    { label: "Partial", value: partial, color: "bg-amber-500" },
-    { label: "Open", value: open, color: "bg-red-500" },
+function exportControls(controls: ComplianceControl[], format: "csv" | "json") {
+  if (format === "json") {
+    downloadFile("cloptyx-compliance-controls.json", "application/json", JSON.stringify(controls, null, 2));
+    return;
+  }
+  const headers = ["Control ID", "Control", "Status", "Severity", "Service", "Current state", "Expected state", "Frameworks", "Evidence source", "Assessed at"];
+  const rows = controls.map((control) => [control.id, control.title, statusLabel[control.status], control.severity, control.service, control.currentState, control.expectedState, control.frameworks.join("; "), control.evidenceSource, control.evidenceTimestamp]);
+  const csv = [headers, ...rows].map((row) => row.map((value) => `"${safeSpreadsheetCell(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  downloadFile("cloptyx-compliance-controls.csv", "text/csv;charset=utf-8", csv);
+}
+
+function xmlCell(value: unknown) {
+  const text = safeSpreadsheetCell(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return `<Cell><Data ss:Type="String">${text}</Data></Cell>`;
+}
+
+function xmlSheet(name: string, rows: unknown[][]) {
+  return `<Worksheet ss:Name="${name}"><Table>${rows.map((row) => `<Row>${row.map(xmlCell).join("")}</Row>`).join("")}</Table></Worksheet>`;
+}
+
+function exportWorkbook(data: ComplianceData) {
+  const controls = data.technicalControls;
+  const sheets = [
+    xmlSheet("Summary", [["Metric", "Value"], ["Technical controls", controls.length], ["Mapped frameworks", data.frameworks.length], ["Implemented", controls.filter((item) => item.status === "passed").length], ["Partial", controls.filter((item) => item.status === "partial").length], ["Open", controls.filter((item) => item.status === "open").length]]),
+    xmlSheet("Controls", [["Control ID", "Control", "Status", "Severity", "Service", "Current state", "Expected state"], ...controls.map((item) => [item.id, item.title, statusLabel[item.status], item.severity, item.service, item.currentState, item.expectedState])]),
+    xmlSheet("Improvement actions", [["Control ID", "Action", "Potential points", "Effort", "Status"], ...controls.filter((item) => item.status !== "passed").map((item) => [item.id, item.recommendation ?? "Unavailable", Math.max(0, item.maxScore - item.score), item.implementationCost ?? "Unavailable", item.remediationStatus])]),
+    xmlSheet("Evidence", [["Source", "State", "Records", "Summary"], ...data.evidenceSources.map((item) => [item.name, item.state, item.records ?? "Unavailable", item.summary])]),
+    xmlSheet("Manual assessments", [["Status", "Note"], ["Not configured", "Persistent tenant storage and reviewer workflow are required."]]),
+    xmlSheet("Framework mappings", [["Framework", "Control ID", "Reference"], ...data.frameworks.flatMap((framework) => framework.controls.flatMap((control) => control.references.length ? control.references.map((reference) => [framework.name, control.id, reference.name]) : [[framework.name, control.id, "Reference not reported"]]))]),
+    xmlSheet("Exceptions", [["Control ID", "Exception status"], ...controls.filter((item) => item.exceptionStatus !== "None").map((item) => [item.id, item.exceptionStatus])]),
+    xmlSheet("Remediation plan", [["Control ID", "Priority", "Owner", "Due date", "Status"], ...controls.filter((item) => item.status !== "passed").map((item) => [item.id, item.severity, item.owner ?? "Unassigned", item.dueDate ?? "Not set", item.remediationStatus])]),
+    xmlSheet("Data sources", [["Evidence source", "State", "Description"], ...data.evidenceSources.map((item) => [item.name, item.state, item.summary])]),
+    xmlSheet("Assessment metadata", [["Field", "Value"], ["Product", "Cloptyx"], ["Assessment type", "Technical control readiness"], ["Source note", data.sourceNote], ["Generated", new Date().toISOString()] ]),
   ];
-  return <div><div className="flex h-3 overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800">{items.map((item) => total > 0 && item.value > 0 ? <span key={item.label} className={item.color} style={{ width: `${(item.value / total) * 100}%` }} /> : null)}</div><div className="mt-4 grid grid-cols-3 gap-3">{items.map((item) => <div key={item.label}><div className="flex items-center gap-2"><span className={`size-2 rounded-sm ${item.color}`} /><span className="text-[11px] text-slate-500">{item.label}</span></div><p className="mt-1 text-lg font-semibold tabular-nums">{item.value}</p></div>)}</div></div>;
+  const workbook = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${sheets.join("")}</Workbook>`;
+  downloadFile("cloptyx-compliance-assessment.xml", "application/vnd.ms-excel", workbook);
 }
 
-function FrameworkSummary({ framework }: { framework: ComplianceFramework }) {
-  return <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]"><section className="surface-panel grid min-h-52 place-items-center p-5"><div><ScoreRing score={framework.score} label="Readiness" /><p className="mt-4 text-center text-xs text-slate-500">{framework.achievedPoints.toFixed(1)} / {framework.availablePoints.toFixed(1)} mapped points</p></div></section><section className="surface-panel p-5 sm:p-6"><h3 className="text-sm font-semibold">Control outcomes</h3><p className="mt-1 text-xs text-slate-500">{framework.controls.length} Microsoft-mapped technical controls</p><div className="mt-7"><OutcomeBar passed={framework.passed} partial={framework.partial} open={framework.open} /></div></section></div>;
+function printExecutiveReport(data: ComplianceData) {
+  const popup = window.open("", "_blank");
+  if (!popup) return;
+  popup.opener = null;
+  const controls = data.technicalControls;
+  const implemented = controls.filter((item) => item.status === "passed").length;
+  const readiness = controls.length ? Math.round((implemented / controls.length) * 100) : "Unavailable";
+  const escape = (value: unknown) => String(value ?? "Unavailable").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  popup.document.write(`<!doctype html><html><head><title>Cloptyx Compliance Assessment</title><style>body{font-family:Arial,sans-serif;color:#172033;margin:48px}h1{font-size:28px}h2{font-size:18px;margin-top:28px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #dbe2ea;padding:10px;text-align:left;font-size:12px}.note{padding:14px;background:#f3f6fa;font-size:12px;line-height:1.6}</style></head><body><h1>Cloptyx Compliance Assessment</h1><p>Generated ${escape(new Date().toLocaleString())}</p><div class="note">Technical readiness is not regulatory compliance, certification, or audit readiness. Results are limited to supported Microsoft Graph and Secure Score signals.</div><h2>Executive summary</h2><table><tr><th>Technical readiness</th><td>${escape(readiness)}${typeof readiness === "number" ? "%" : ""}</td></tr><tr><th>Technical controls</th><td>${controls.length}</td></tr><tr><th>Mapped frameworks</th><td>${data.frameworks.length}</td></tr><tr><th>Available evidence sources</th><td>${data.evidenceSources.filter((item) => item.state === "ready").length} of ${data.evidenceSources.length}</td></tr></table><h2>Priority findings</h2><table><tr><th>Control</th><th>Status</th><th>Severity</th><th>Service</th></tr>${controls.filter((item) => item.status !== "passed").slice(0, 25).map((item) => `<tr><td>${escape(item.title)}</td><td>${escape(statusLabel[item.status])}</td><td>${escape(item.severity)}</td><td>${escape(item.service)}</td></tr>`).join("")}</table><h2>Limitations</h2><p class="note">${escape(data.sourceNote)}</p></body></html>`);
+  popup.document.close();
+  popup.focus();
+  popup.print();
 }
 
-function ControlCard({ control, compact = false }: { control: ComplianceControl; compact?: boolean }) {
-  return <article className="surface-panel p-5"><div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className={`rounded px-2 py-1 text-[11px] font-semibold ${statusStyle[control.status]}`}>{statusLabel[control.status]}</span><span className="text-xs text-slate-500">{control.category} · {control.service}</span></div><h3 className="mt-3 text-sm font-semibold text-slate-950 dark:text-white">{control.title}</h3></div><div className="shrink-0"><p className="text-base font-semibold tabular-nums">{control.score} / {control.maxScore}</p><p className="text-[10px] text-slate-500">Secure Score points</p></div></div>{!compact && <div className="mt-5 grid gap-5 lg:grid-cols-2"><div><p className="text-[11px] font-semibold uppercase text-slate-500">Tenant evidence</p><p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300">{control.evidence}</p>{control.references.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{control.references.map((reference) => reference.url ? <a key={`${control.id}-${reference.name}`} href={reference.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-xs font-medium dark:bg-slate-800">{reference.name}<ExternalLink className="size-3" /></a> : <span key={`${control.id}-${reference.name}`} className="rounded bg-slate-100 px-2 py-1 text-xs font-medium dark:bg-slate-800">{reference.name}</span>)}</div>}</div><div>{control.recommendation ? <><p className="text-[11px] font-semibold uppercase text-slate-500">Recommendation</p><p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300">{control.recommendation}</p></> : <div className="flex gap-2 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="mt-0.5 size-4 shrink-0" />Available points achieved</div>}<div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-500">{control.implementationCost && <span>Cost: <strong>{control.implementationCost}</strong></span>}{control.userImpact && <span>User impact: <strong>{control.userImpact}</strong></span>}</div>{control.threats.length > 0 && <p className="mt-3 text-xs leading-5 text-slate-500">Threats: {control.threats.join(", ")}</p>}{control.actionUrl && control.status !== "passed" && <a href={control.actionUrl} target="_blank" rel="noreferrer" className="mt-4 inline-flex h-9 items-center gap-2 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">Open remediation<ExternalLink className="size-3.5" /></a>}</div></div>}</article>;
+function StatusBadge({ status }: { status: ComplianceControlStatus }) {
+  return <span className={`inline-flex rounded px-2 py-1 text-[11px] font-semibold ${statusStyle[status]}`}>{statusLabel[status]}</span>;
 }
 
-function OverviewView({ data }: { data: ComplianceData }) {
-  const allControls = data.technicalControls;
-  const passed = allControls.filter((item) => item.status === "passed").length;
-  const partial = allControls.filter((item) => item.status === "partial").length;
-  const open = allControls.filter((item) => item.status === "open").length;
-  const currentScore = data.scoreHistory.at(-1)?.value ?? null;
-  const priorities = allControls.filter((item) => item.status !== "passed").slice(0, 5);
-  return <div className="space-y-6"><div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)]"><section className="surface-panel grid min-h-60 place-items-center p-6"><ScoreRing score={currentScore} label="Secure Score" /></section><section className="surface-panel p-5 sm:p-6"><div className="flex items-start justify-between gap-4"><div><h2 className="text-sm font-semibold">Technical control posture</h2><p className="mt-1 text-xs text-slate-500">Live control results available through Microsoft Secure Score</p></div><span className="text-xs font-medium text-slate-500">{allControls.length} controls</span></div><div className="mt-8"><OutcomeBar passed={passed} partial={partial} open={open} /></div><div className="mt-6 grid gap-3 border-t border-slate-200 pt-5 sm:grid-cols-3 dark:border-slate-800"><div><p className="text-xs text-slate-500">Mapped regulations</p><p className="mt-1 text-xl font-semibold">{data.frameworks.length}</p></div><div><p className="text-xs text-slate-500">Mapped controls</p><p className="mt-1 text-xl font-semibold">{data.mappedControls}</p></div><div><p className="text-xs text-slate-500">Evidence sources</p><p className="mt-1 text-xl font-semibold">{data.evidenceSources.filter((item) => item.state === "ready").length} / {data.evidenceSources.length}</p></div></div></section></div><div className="grid gap-5 xl:grid-cols-2"><section className="surface-panel p-5 sm:p-6"><h2 className="text-sm font-semibold">Framework comparison</h2><p className="mt-1 text-xs text-slate-500">Cloptyx readiness across Microsoft-mapped technical controls</p><div className="mt-6 space-y-4">{data.frameworks.slice(0, 8).map((framework) => <div key={framework.id}><div className="mb-1.5 flex justify-between gap-4 text-xs"><span className="truncate font-medium">{framework.name}</span><span className="tabular-nums text-slate-500">{framework.score === null ? "N/A" : `${framework.score}%`}</span></div><div className="h-2 overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800"><div className="h-full bg-blue-600" style={{ width: `${framework.score ?? 0}%` }} /></div></div>)}{data.frameworks.length === 0 && <p className="text-sm text-slate-500">Microsoft Graph returned no certification mappings for this tenant.</p>}</div></section><section className="surface-panel p-5 sm:p-6"><h2 className="text-sm font-semibold">Score trend</h2><p className="mt-1 text-xs text-slate-500">Historical Microsoft Secure Score percentage</p><div className="mt-5 h-64">{data.scoreHistory.length ? <ResponsiveContainer width="100%" height="100%"><LineChart data={data.scoreHistory}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="name" tick={{ fontSize: 10, fill: "var(--text-muted)" }} axisLine={false} tickLine={false} /><YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "var(--text-muted)" }} axisLine={false} tickLine={false} /><Tooltip contentStyle={tooltipStyle} /><Line dataKey="value" stroke="#2563eb" strokeWidth={2.5} dot={false} /></LineChart></ResponsiveContainer> : <div className="grid h-full place-items-center text-sm text-slate-500">Score history unavailable</div>}</div></section></div><section><div className="mb-4"><h2 className="text-sm font-semibold">Highest-impact improvements</h2><p className="mt-1 text-xs text-slate-500">Ordered by remaining available Secure Score points</p></div><div className="grid gap-4 xl:grid-cols-2">{priorities.map((control) => <ControlCard key={control.id} control={control} compact />)}</div></section></div>;
+function ScoreRing({ score, label }: { score: number | null; label: string }) {
+  const value = typeof score === "number" && Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
+  return <div className="grid place-items-center"><div className="grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(#2563eb ${value * 3.6}deg, var(--border) 0deg)` }}><div className="grid size-[104px] place-items-center rounded-full bg-[var(--surface)] text-center"><div><p className="text-3xl font-semibold tabular-nums">{score === null ? "N/A" : `${value}%`}</p><p className="mt-1 text-[10px] font-semibold uppercase text-slate-500">{label}</p></div></div></div></div>;
 }
 
-function RegulationsView({ data }: { data: ComplianceData }) {
-  const [frameworkId, setFrameworkId] = useState(data.frameworks[0]?.id ?? "");
-  const [filter, setFilter] = useState<StatusFilter>("all");
+function OutcomeBar({ controls }: { controls: ComplianceControl[] }) {
+  const values = [
+    { label: "Implemented", count: controls.filter((item) => item.status === "passed").length, color: "bg-emerald-500" },
+    { label: "Partial", count: controls.filter((item) => item.status === "partial").length, color: "bg-amber-500" },
+    { label: "Open", count: controls.filter((item) => item.status === "open").length, color: "bg-red-500" },
+    { label: "Other", count: controls.filter((item) => !["passed", "partial", "open"].includes(item.status)).length, color: "bg-slate-400" },
+  ];
+  const total = controls.length;
+  return <div><div className="flex h-3 overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800" aria-label={values.map((item) => `${item.label}: ${item.count}`).join(", ")}>{values.map((item) => total > 0 && item.count > 0 ? <span key={item.label} className={item.color} style={{ width: `${(item.count / total) * 100}%` }} /> : null)}</div><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">{values.map((item) => <div key={item.label}><div className="flex items-center gap-2"><span className={`size-2 rounded-sm ${item.color}`} /><span className="text-[11px] text-slate-500">{item.label}</span></div><p className="mt-1 text-lg font-semibold tabular-nums">{item.count}</p></div>)}</div></div>;
+}
+
+function ExecutiveView({ data }: { data: ComplianceData }) {
+  const controls = data.technicalControls;
+  const implemented = controls.filter((item) => item.status === "passed").length;
+  const readiness = controls.length ? Math.round((implemented / controls.length) * 100) : null;
+  const evidenceReady = data.evidenceSources.filter((item) => item.state === "ready").length;
+  const priorities = controls.filter((item) => item.status !== "passed").sort((a, b) => (b.maxScore - b.score) - (a.maxScore - a.score)).slice(0, 5);
+  const scoreHistory = data.scoreHistory.filter((item) => Number.isFinite(item.value));
+  return <div className="space-y-6"><div className="grid gap-5 xl:grid-cols-[240px_minmax(0,1fr)]"><section className="surface-panel grid min-h-60 place-items-center p-6"><ScoreRing score={readiness} label="Technical readiness" /></section><section className="surface-panel p-5 sm:p-6"><h2 className="text-sm font-semibold">Tenant technical control posture</h2><p className="mt-1 text-xs text-slate-500">This is not a regulatory compliance score or certification.</p><div className="mt-7"><OutcomeBar controls={controls} /></div><div className="mt-6 grid gap-3 border-t border-slate-200 pt-5 sm:grid-cols-3 dark:border-slate-800"><MiniMetric label="Mapped frameworks" value={data.frameworks.length} /><MiniMetric label="Evidence sources available" value={`${evidenceReady} / ${data.evidenceSources.length}`} /><MiniMetric label="High priority actions" value={priorities.filter((item) => ["Critical", "High"].includes(item.severity)).length} embedded /></div></section></div><div className="grid gap-5 xl:grid-cols-2"><NativeBars title="Framework technical readiness" description="Only frameworks with explicit Microsoft mappings are shown" data={data.frameworks.flatMap((item) => item.score === null ? [] : [{ name: item.name, value: item.score }])} suffix="%" /><section className="surface-panel min-w-0 p-5 sm:p-6"><h2 className="text-sm font-semibold">Microsoft Secure Score trend</h2><p className="mt-1 text-xs text-slate-500">Security posture trend, not compliance readiness</p><div className="mt-5 h-64">{scoreHistory.length ? <ResponsiveContainer width="100%" height="100%"><LineChart data={scoreHistory}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "var(--text-muted)" }} /><YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "var(--text-muted)" }} /><Tooltip formatter={(value) => [`${value}%`, "Secure Score"]} contentStyle={tooltipStyle} /><Line dataKey="value" stroke="#2563eb" strokeWidth={2.5} dot={false} /></LineChart></ResponsiveContainer> : <EmptyMessage message="Score history unavailable" />}</div></section></div><section><div className="mb-4"><h2 className="text-sm font-semibold">Recommended next actions</h2><p className="mt-1 text-xs text-slate-500">Highest remaining Secure Score opportunities</p></div><ControlMatrix controls={priorities} compact /></section></div>;
+}
+
+function FrameworksView({ data }: { data: ComplianceData }) {
+  const mapped = new Map(data.frameworks.map((item) => [item.name.toLowerCase(), item]));
+  const catalog = frameworkCatalog.map((name) => ({ name, framework: mapped.get(name.toLowerCase()) }));
+  data.frameworks.forEach((framework) => { if (!catalog.some((item) => item.framework?.id === framework.id)) catalog.unshift({ name: framework.name, framework }); });
+  return <div className="space-y-5"><div className="surface-panel p-5"><h2 className="text-sm font-semibold">Framework catalog</h2><p className="mt-1 text-xs leading-5 text-slate-500">Assessments appear only when a supported Microsoft source returns explicit control mappings. Catalog entries without mappings are not scored.</p></div><div className="grid gap-4 lg:grid-cols-2">{catalog.map(({ name, framework }) => <FrameworkCard key={name} name={name} framework={framework} />)}</div></div>;
+}
+
+function FrameworkCard({ name, framework }: { name: string; framework?: ComplianceFramework }) {
+  if (!framework) return <article className="surface-panel p-5"><div className="flex items-start justify-between gap-4"><div><h3 className="text-sm font-semibold">{name}</h3><p className="mt-2 text-xs leading-5 text-slate-500">No verified Cloptyx or Microsoft Graph mappings are configured.</p></div><span className="rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">Not configured</span></div></article>;
+  return <article className="surface-panel p-5"><div className="flex items-start justify-between gap-4"><div><h3 className="text-sm font-semibold">{framework.name}</h3><p className="mt-1 text-xs text-slate-500">{framework.version}</p></div><span className="rounded bg-amber-50 px-2 py-1 text-[10px] font-semibold uppercase text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">Partially assessable</span></div><div className="mt-5 grid grid-cols-4 gap-3"><MiniMetric label="Readiness" value={framework.score === null ? "N/A" : `${framework.score}%`} embedded /><MiniMetric label="Implemented" value={framework.passed} embedded /><MiniMetric label="Partial" value={framework.partial} embedded /><MiniMetric label="Open" value={framework.open} embedded /></div><details className="mt-5"><summary className="cursor-pointer text-xs font-semibold text-blue-700 dark:text-blue-300">View mapped controls</summary><div className="mt-4"><ControlMatrix controls={framework.controls} /></div></details><p className="mt-4 text-[11px] leading-5 text-slate-500">Source: {framework.source}</p></article>;
+}
+
+function ControlMatrix({ controls, compact = false }: { controls: ComplianceControl[]; compact?: boolean }) {
   const [query, setQuery] = useState("");
-  const framework = data.frameworks.find((item) => item.id === frameworkId) ?? data.frameworks[0];
-  const controls = framework?.controls.filter((control) => (filter === "all" || control.status === filter) && `${control.title} ${control.references.map((item) => item.name).join(" ")}`.toLowerCase().includes(query.toLowerCase())) ?? [];
-  if (!framework) return <EmptyPanel title="No regulation mappings returned" message="Microsoft Graph did not return certification mappings for this tenant. Technical controls and improvement actions remain available in the other views." />;
-  return <div className="space-y-6"><div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><p className="text-xs font-semibold uppercase text-blue-700 dark:text-blue-300">Regulation assessment</p><h2 className="mt-1 text-xl font-semibold">{framework.name}</h2><p className="mt-2 max-w-3xl text-xs leading-5 text-slate-500">{data.sourceNote}</p></div><label className="relative block min-w-72"><span className="mb-1.5 block text-xs font-medium text-slate-600 dark:text-slate-300">Regulation or certification</span><select value={framework.id} onChange={(event) => { setFrameworkId(event.target.value); setFilter("all"); }} className="h-10 w-full appearance-none rounded-md border border-slate-200 bg-[var(--surface)] px-3 pr-9 text-sm font-medium outline-none focus:border-blue-500 dark:border-slate-700">{data.frameworks.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.score === null ? "N/A" : `${item.score}%`}</option>)}</select><ChevronDown className="pointer-events-none absolute bottom-3 right-3 size-4 text-slate-500" /></label></div><FrameworkSummary framework={framework} /><FilterBar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} /><div className="space-y-4">{controls.map((control) => <ControlCard key={control.id} control={control} />)}{controls.length === 0 && <EmptyPanel title="No matching controls" message="Adjust the status filter or search query." />}</div></div>;
+  const [status, setStatus] = useState<"all" | ComplianceControlStatus>("all");
+  const [severity, setSeverity] = useState("all");
+  const [service, setService] = useState("all");
+  const [pageSize, setPageSize] = useState(compact ? 5 : 25);
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<ComplianceControl | null>(null);
+  const services = useMemo(() => [...new Set(controls.map((item) => item.service))].sort(), [controls]);
+  const filtered = useMemo(() => controls.filter((control) => {
+    const text = `${control.id} ${control.title} ${control.category} ${control.service} ${control.frameworks.join(" ")}`.toLowerCase();
+    return text.includes(query.trim().toLowerCase()) && (status === "all" || control.status === status) && (severity === "all" || control.severity === severity) && (service === "all" || control.service === service);
+  }).sort((a, b) => (b.maxScore - b.score) - (a.maxScore - a.score) || a.title.localeCompare(b.title)), [controls, query, service, severity, status]);
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const visible = filtered.slice((Math.min(page, pages) - 1) * pageSize, Math.min(page, pages) * pageSize);
+  useEffect(() => setPage(1), [pageSize, query, service, severity, status]);
+  return <div className="space-y-3"><div className="sticky top-0 z-10 flex flex-col gap-3 rounded-md border border-slate-200 bg-[var(--surface)] p-3 shadow-sm lg:flex-row lg:items-center dark:border-slate-700"><label className="relative min-w-0 flex-1"><Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search controls, service, or framework" className="h-9 w-full rounded-md border border-slate-200 bg-[var(--surface)] pl-9 pr-3 text-sm outline-none focus:border-blue-500 dark:border-slate-700" /></label><Select value={status} onChange={(value) => setStatus(value as typeof status)} label="Status" options={["all", ...Object.keys(statusLabel)]} /><Select value={severity} onChange={setSeverity} label="Severity" options={["all", "Critical", "High", "Medium", "Low", "Informational"]} /><Select value={service} onChange={setService} label="Service" options={["all", ...services]} /><div className="flex gap-2"><IconButton label="Export CSV" onClick={() => exportControls(filtered, "csv")}><Download className="size-4" /></IconButton><IconButton label="Export JSON" onClick={() => exportControls(filtered, "json")}><FileJson className="size-4" /></IconButton></div></div><div className="overflow-hidden rounded-md border border-slate-200 dark:border-slate-700"><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="bg-slate-50 text-slate-500 dark:bg-slate-900"><tr><th className="px-4 py-3 font-semibold">Control</th><th className="px-3 py-3 font-semibold">Status</th><th className="px-3 py-3 font-semibold">Severity</th><th className="hidden px-3 py-3 font-semibold md:table-cell">Evidence</th><th className="hidden px-3 py-3 font-semibold lg:table-cell">Service</th><th className="w-16 px-3 py-3 text-right font-semibold">Action</th></tr></thead><tbody className="divide-y divide-slate-200 bg-[var(--surface)] dark:divide-slate-800">{visible.map((control) => <tr key={control.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60"><td className="max-w-md px-4 py-3"><p className="font-semibold text-slate-900 dark:text-white">{control.title}</p><p className="mt-1 truncate text-[11px] text-slate-500">{control.id} | {control.category}{control.frameworks.length ? ` | Mapped to ${control.frameworks.length} framework${control.frameworks.length === 1 ? "" : "s"}` : ""}</p></td><td className="px-3 py-3"><StatusBadge status={control.status} /></td><td className="px-3 py-3 font-medium">{control.severity}</td><td className="hidden px-3 py-3 md:table-cell"><span className={control.evidence ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500"}>{control.evidence ? control.confidence : "Unavailable"}</span></td><td className="hidden max-w-40 truncate px-3 py-3 lg:table-cell">{control.service}</td><td className="px-3 py-3 text-right"><IconButton label={`View ${control.title}`} onClick={() => setSelected(control)}><Eye className="size-4" /></IconButton></td></tr>)}</tbody></table></div>{!visible.length && <EmptyMessage message="No controls match the current filters." />}</div>{!compact && <Pagination page={Math.min(page, pages)} pages={pages} total={filtered.length} pageSize={pageSize} setPage={setPage} setPageSize={setPageSize} />}{selected && <ControlDrawer control={selected} close={() => setSelected(null)} />}</div>;
 }
 
-function FilterBar({ filter, setFilter, query, setQuery }: { filter: StatusFilter; setFilter: (value: StatusFilter) => void; query: string; setQuery: (value: string) => void }) {
-  return <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div className="flex flex-wrap gap-2">{(["all", "open", "partial", "passed"] as StatusFilter[]).map((item) => <button key={item} onClick={() => setFilter(item)} className={`h-9 rounded-md px-3 text-xs font-semibold capitalize transition ${filter === item ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "bg-[var(--surface)] text-slate-600 shadow-sm dark:text-slate-300"}`}>{item === "passed" ? "Implemented" : item}</button>)}</div><label className="relative block sm:w-80"><Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search controls or references" className="h-9 w-full rounded-md border border-slate-200 bg-[var(--surface)] pl-9 pr-3 text-sm outline-none focus:border-blue-500 dark:border-slate-700" /></label></div>;
+function ControlDrawer({ control, close }: { control: ComplianceControl; close: () => void }) {
+  const [tab, setTab] = useState<DrawerTab>("summary");
+  useEffect(() => { const handler = (event: KeyboardEvent) => { if (event.key === "Escape") close(); }; window.addEventListener("keydown", handler); return () => window.removeEventListener("keydown", handler); }, [close]);
+  const tabs: DrawerTab[] = ["summary", "evidence", "recommendation", "mappings", "remediation", "manual"];
+  return <div className="fixed inset-0 z-[80] flex justify-end" role="dialog" aria-modal="true" aria-label={`Control details: ${control.title}`}><button className="absolute inset-0 bg-slate-950/45" aria-label="Close control details" onClick={close} /><aside className="relative h-full w-full max-w-2xl overflow-y-auto bg-[var(--app-bg)] shadow-2xl"><header className="sticky top-0 z-10 border-b border-slate-200 bg-[var(--surface)] p-5 dark:border-slate-800"><div className="flex items-start justify-between gap-4"><div><p className="text-xs text-slate-500">{control.id}</p><h2 className="mt-1 text-lg font-semibold">{control.title}</h2></div><IconButton label="Close" onClick={close}><X className="size-4" /></IconButton></div><nav className="app-scrollbar mt-5 flex gap-1 overflow-x-auto">{tabs.map((item) => <button key={item} onClick={() => setTab(item)} className={`h-9 shrink-0 rounded-md px-3 text-xs font-semibold capitalize ${tab === item ? "bg-slate-900 text-white dark:bg-white dark:text-slate-950" : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"}`}>{item}</button>)}</nav></header><div className="space-y-5 p-5">{tab === "summary" && <><DetailGrid items={[["Status", statusLabel[control.status]], ["Severity", control.severity], ["Service", control.service], ["Confidence", control.confidence], ["Current state", control.currentState], ["Expected state", control.expectedState]]} /><TextBlock title="Control objective" value={control.objective} /><TextBlock title="Business impact" value={control.businessImpact} /><TextBlock title="Technical impact" value={control.technicalImpact} /></>}{tab === "evidence" && <><DetailGrid items={[["Assessment method", control.assessmentMethod], ["Evidence source", control.evidenceSource], ["Collected", validDate(control.evidenceTimestamp)], ["Confidence", control.confidence]]} /><TextBlock title="Actual returned evidence" value={control.evidence} /><Notice text="A successful Graph request confirms data availability only. It does not by itself prove regulatory compliance." /></>}{tab === "recommendation" && <><TextBlock title="Industry recommendation" value={control.recommendation} /><TextBlock title="Expected configuration" value={control.expectedState} />{control.recommendationLinks.map((link) => <a key={link.url} href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 dark:text-blue-300">{link.label}<ExternalLink className="size-4" /></a>)}{!control.recommendation && <Notice text="Microsoft Graph did not return configuration guidance for this control." />}</>}{tab === "mappings" && <>{control.frameworks.length ? <ul className="space-y-2">{control.frameworks.map((item) => <li key={item} className="surface-panel p-3 text-sm">{item}</li>)}</ul> : <Notice text="No explicit framework mapping was returned for this technical control." />}</>}{tab === "remediation" && <><DetailGrid items={[["Effort", control.implementationCost ?? "Unavailable"], ["User impact", control.userImpact ?? "Unavailable"], ["Status", control.remediationStatus], ["Owner", control.owner ?? "Unassigned"], ["Due date", control.dueDate ?? "Not set"], ["Exception", control.exceptionStatus]]} />{control.actionUrl ? <a href={control.actionUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-md bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">Open Microsoft guidance<ExternalLink className="size-4" /></a> : <Notice text="No safe Microsoft remediation link was returned." />}<Notice text="Cloptyx does not apply tenant changes from this workspace." /></>}{tab === "manual" && <><DetailGrid items={[["Manual status", "Not assessed"], ["Owner", control.owner ?? "Unassigned"], ["Due date", control.dueDate ?? "Not set"], ["Reviewer", "Not assigned"], ["Approval", "Not requested"], ["Compensating control", "Not recorded"]]} /><Notice text="Manual evidence upload, reviewer workflow, and exceptions require persistent tenant storage and are not yet configured. Manage verified records in Microsoft Purview until that backend is available." /></>}</div></aside></div>;
 }
 
 function ActionsView({ data }: { data: ComplianceData }) {
-  const [filter, setFilter] = useState<StatusFilter>("open");
-  const [query, setQuery] = useState("");
-  const controls = data.technicalControls.filter((control) => (filter === "all" || control.status === filter) && `${control.title} ${control.category} ${control.service} ${control.threats.join(" ")}`.toLowerCase().includes(query.toLowerCase()));
-  const potential = controls.reduce((sum, item) => sum + Math.max(0, item.maxScore - item.score), 0);
-  return <div className="space-y-6"><div className="grid gap-4 sm:grid-cols-3"><MiniMetric label="Visible actions" value={controls.length} /><MiniMetric label="Potential points" value={Number(potential.toFixed(1))} /><MiniMetric label="Services affected" value={new Set(controls.map((item) => item.service)).size} /></div><FilterBar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} /><div className="space-y-4">{controls.map((control) => <ControlCard key={control.id} control={control} />)}{controls.length === 0 && <EmptyPanel title="No matching actions" message="No live Secure Score controls match the current filters." />}</div></div>;
+  const controls = useMemo(() => [...new Map(data.technicalControls.map((control) => [control.id, control])).values()], [data.technicalControls]);
+  return <div className="space-y-5"><div className="grid gap-4 sm:grid-cols-3"><MiniMetric label="Unique actions" value={controls.length} /><MiniMetric label="Open or partial" value={controls.filter((item) => item.status === "open" || item.status === "partial").length} /><MiniMetric label="Mapped controls" value={controls.filter((item) => item.frameworks.length > 0).length} /></div><ControlMatrix controls={controls} /></div>;
 }
 
 function EvidenceView({ data }: { data: ComplianceData }) {
   const ready = data.evidenceSources.filter((item) => item.state === "ready").length;
-  return <div className="space-y-6"><div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]"><section className="surface-panel grid min-h-52 place-items-center p-5"><ScoreRing score={Math.round((ready / Math.max(1, data.evidenceSources.length)) * 100)} label="Availability" /></section><section className="surface-panel p-5 sm:p-6"><h2 className="text-sm font-semibold">Evidence source health</h2><p className="mt-1 text-xs text-slate-500">Only live Graph results are counted as available evidence</p><div className="mt-5 divide-y divide-slate-200 dark:divide-slate-800">{data.evidenceSources.map((source) => <div key={source.id} className="flex items-start justify-between gap-4 py-4"><div><div className="flex items-center gap-2"><span className={`size-2 rounded-full ${source.state === "ready" ? "bg-emerald-500" : "bg-amber-500"}`} /><p className="text-sm font-medium">{source.name}</p></div><p className="mt-1 pl-4 text-xs leading-5 text-slate-500">{source.summary}</p></div><span className="shrink-0 text-sm font-semibold tabular-nums">{source.records ?? "N/A"}</span></div>)}</div></section></div><section className="surface-panel p-5 sm:p-6"><div className="flex gap-3"><Activity className="mt-0.5 size-5 shrink-0 text-blue-600" /><div><h2 className="text-sm font-semibold">Testing model</h2><p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-300">Cloptyx uses current Microsoft Graph and Secure Score signals as technical evidence. Manual implementation notes, owners, uploaded documents, testing results, and Microsoft-managed actions remain in Compliance Manager because Microsoft does not expose those records through a supported extraction API.</p></div></div></section></div>;
+  return <div className="space-y-5"><div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]"><section className="surface-panel grid min-h-52 place-items-center p-5"><ScoreRing score={data.evidenceSources.length ? Math.round((ready / data.evidenceSources.length) * 100) : null} label="Source availability" /></section><section className="surface-panel p-5 sm:p-6"><h2 className="text-sm font-semibold">Evidence source register</h2><p className="mt-1 text-xs text-slate-500">Availability is not the same as evidence completeness.</p><div className="mt-5 divide-y divide-slate-200 dark:divide-slate-800">{data.evidenceSources.map((source) => <div key={source.id} className="flex items-start justify-between gap-4 py-4"><div><div className="flex items-center gap-2"><span className={`size-2 rounded-full ${source.state === "ready" ? "bg-emerald-500" : "bg-amber-500"}`} /><p className="text-sm font-medium">{source.name}</p></div><p className="mt-1 pl-4 text-xs leading-5 text-slate-500">{source.summary}</p></div><div className="text-right"><p className="text-xs font-semibold capitalize">{source.state}</p><p className="mt-1 text-xs text-slate-500">{source.records ?? "Unavailable"}</p></div></div>)}</div></section></div><Notice text="Uploaded files, screenshots, auditor notes, test results, expiry dates, and manual evidence require persistent tenant storage. No such evidence is claimed by Cloptyx today." /></div>;
 }
 
 function CoverageView({ data }: { data: ComplianceData }) {
-  return <div className="grid gap-5 xl:grid-cols-2"><ChartPanel title="Controls by category" description="Technical controls grouped by Microsoft control category" data={data.categories} /><ChartPanel title="Controls by service" description="Microsoft services represented in the available control profiles" data={data.services} /></div>;
+  return <div className="grid gap-5 xl:grid-cols-2"><NativeBars title="Controls by category" description="Microsoft Secure Score technical control categories" data={data.categories} /><NativeBars title="Controls by service" description="Microsoft services represented by returned control profiles" data={data.services} /></div>;
 }
 
-function ChartPanel({ title, description, data }: { title: string; description: string; data: Array<{ name: string; value: number }> }) {
-  const values = data.flatMap((item) => {
-    const name = typeof item?.name === "string" ? item.name.trim() : "";
-    const value = typeof item?.value === "number" ? item.value : Number(item?.value);
-    return name && Number.isFinite(value) && value > 0 ? [{ name, value }] : [];
-  }).sort((a, b) => b.value - a.value).slice(0, 10);
+function NativeBars({ title, description, data, suffix = "" }: { title: string; description: string; data: Array<{ name: string; value: number }>; suffix?: string }) {
+  const values = data.flatMap((item) => typeof item.name === "string" && Number.isFinite(item.value) && item.value > 0 ? [{ name: item.name.trim(), value: item.value }] : []).filter((item) => item.name).sort((a, b) => b.value - a.value).slice(0, 10);
   const maximum = values.length ? Math.max(...values.map((item) => item.value)) : 0;
-  return <section className="surface-panel min-w-0 p-5 sm:p-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p>{values.length && maximum > 0 ? <div className="mt-6 space-y-4" role="img" aria-label={`${title}. ${values.map((item) => `${item.name}: ${item.value}`).join(", ")}`}>{values.map((item) => <div key={item.name} className="grid min-w-0 grid-cols-[minmax(90px,0.45fr)_minmax(120px,1fr)_36px] items-center gap-3"><span className="truncate text-xs font-medium text-slate-700 dark:text-slate-300" title={item.name}>{item.name}</span><div className="h-3 overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-sm bg-blue-600 transition-[width] duration-300" style={{ width: `${Math.max(4, (item.value / maximum) * 100)}%` }} /></div><span className="text-right text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">{item.value}</span></div>)}</div> : <div className="grid h-64 place-items-center text-sm text-slate-500">Coverage data unavailable</div>}</section>;
+  return <section className="surface-panel min-w-0 p-5 sm:p-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p>{values.length && maximum > 0 ? <div className="mt-6 space-y-4" role="img" aria-label={`${title}. ${values.map((item) => `${item.name}: ${item.value}${suffix}`).join(", ")}`}>{values.map((item) => <button key={item.name} title={`${item.name}: ${item.value}${suffix}`} className="grid w-full min-w-0 grid-cols-[minmax(90px,0.45fr)_minmax(120px,1fr)_48px] items-center gap-3 text-left"><span className="truncate text-xs font-medium" title={item.name}>{item.name}</span><span className="h-3 overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800"><span className="block h-full rounded-sm bg-blue-600" style={{ width: `${Math.max(4, (item.value / maximum) * 100)}%` }} /></span><span className="text-right text-xs font-semibold tabular-nums">{item.value}{suffix}</span></button>)}</div> : <EmptyMessage message="Coverage data unavailable" />}</section>;
 }
 
 const purviewCapabilities = [
-  { title: "Assessments", text: "Create assessment groups, select services, track controls, and measure regulation-specific progress." },
-  { title: "Regulations", text: "Browse included and premium templates, activate regulations, and build custom templates from PDFs or blank definitions." },
-  { title: "Improvement actions", text: "Assign owners, update implementation and testing status, add notes, and prioritize score impact." },
-  { title: "Evidence & testing", text: "Upload evidence, record test results, configure automatic testing, and preserve action history." },
-  { title: "Reports & bulk updates", text: "Export actions, prepare audit reports, and import supported action updates through Microsoft templates." },
-  { title: "Multicloud & connectors", text: "Connect supported services and Defender for Cloud subscriptions for broader automated monitoring." },
-  { title: "Roles & access", text: "Control administration, assessment, contribution, and read-only access through Purview roles." },
-  { title: "Compliance score", text: "Use Microsoft’s risk-based score across customer-managed and Microsoft-managed improvement actions." },
+  ["Assessments", "Create assessments and manage assessment groups."],
+  ["Improvement action ownership", "Assign owners and maintain workflow status."],
+  ["Evidence and testing", "Upload evidence, record tests, and preserve action history."],
+  ["Premium regulations", "Activate licensed regulation templates."],
+  ["Connectors", "Manage supported multicloud and data connectors."],
+  ["Native reports", "Produce Purview reports and supported bulk updates."],
 ];
 
 function PurviewView() {
-  return <div className="space-y-6"><section className="surface-panel flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"><div><p className="text-xs font-semibold uppercase text-blue-700 dark:text-blue-300">Native management plane</p><h2 className="mt-2 text-lg font-semibold">Microsoft Purview Compliance Manager</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300">Use Cloptyx for the live Graph-backed views in this workspace. Open Purview when you need to create or update assessments, owners, evidence, tests, templates, connectors, or reports.</p></div><a href="https://purview.microsoft.com/compliancemanager" target="_blank" rel="noreferrer" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">Open Purview<ExternalLink className="size-4" /></a></section><div className="grid gap-4 md:grid-cols-2">{purviewCapabilities.map((item) => <article key={item.title} className="surface-panel p-5"><div className="flex items-start gap-3"><ClipboardCheck className="mt-0.5 size-4 shrink-0 text-blue-600" /><div><h3 className="text-sm font-semibold">{item.title}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{item.text}</p><span className="mt-3 inline-flex rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">Managed in Purview</span></div></div></article>)}</div></div>;
+  return <div className="space-y-5"><section className="surface-panel flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"><div><p className="text-xs font-semibold uppercase text-blue-700 dark:text-blue-300">Microsoft management boundary</p><h2 className="mt-2 text-lg font-semibold">Microsoft Purview Compliance Manager</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300">Cloptyx assesses supported Graph signals. Native Purview records remain in Purview because Microsoft does not provide a supported extraction API for Compliance Manager analytics.</p></div><a href="https://purview.microsoft.com/compliancemanager" target="_blank" rel="noopener noreferrer" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-blue-600 px-4 text-sm font-semibold text-white hover:bg-blue-700">Open Purview<ExternalLink className="size-4" /></a></section><div className="grid gap-4 md:grid-cols-2">{purviewCapabilities.map(([title, text]) => <article key={title} className="surface-panel p-5"><div className="flex gap-3"><ClipboardCheck className="mt-0.5 size-4 shrink-0 text-blue-600" /><div><h3 className="text-sm font-semibold">{title}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{text}</p><span className="mt-3 inline-flex rounded bg-slate-100 px-2 py-1 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">Managed in Purview</span></div></div></article>)}</div></div>;
 }
 
-function MiniMetric({ label, value }: { label: string; value: string | number }) {
-  return <div className="surface-panel p-5"><p className="text-xs text-slate-500">{label}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p></div>;
+function Pagination({ page, pages, total, pageSize, setPage, setPageSize }: { page: number; pages: number; total: number; pageSize: number; setPage: (value: number) => void; setPageSize: (value: number) => void }) {
+  return <div className="flex flex-col gap-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between"><span>{total} results | Page {page} of {pages}</span><div className="flex items-center gap-2"><label>Rows <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} className="ml-1 h-8 rounded-md border border-slate-200 bg-[var(--surface)] px-2 dark:border-slate-700"><option>25</option><option>50</option><option>100</option></select></label><input aria-label="Jump to page" type="number" min={1} max={pages} value={page} onChange={(event) => setPage(Math.max(1, Math.min(pages, Number(event.target.value) || 1)))} className="h-8 w-16 rounded-md border border-slate-200 bg-[var(--surface)] px-2 dark:border-slate-700" /><IconButton label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft className="size-4" /></IconButton><IconButton label="Next page" disabled={page >= pages} onClick={() => setPage(page + 1)}><ChevronRight className="size-4" /></IconButton></div></div>;
 }
 
-function EmptyPanel({ title, message }: { title: string; message: string }) {
-  return <div className="surface-panel grid min-h-40 place-items-center p-6 text-center"><div><CircleAlert className="mx-auto size-5 text-slate-400" /><p className="mt-3 text-sm font-semibold">{title}</p><p className="mt-1 text-xs text-slate-500">{message}</p></div></div>;
+function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (value: string) => void }) {
+  return <label className="relative"><span className="sr-only">{label}</span><select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className="h-9 min-w-32 appearance-none rounded-md border border-slate-200 bg-[var(--surface)] px-3 pr-8 text-xs outline-none focus:border-blue-500 dark:border-slate-700">{options.map((item) => <option key={item} value={item}>{item === "all" ? `All ${label.toLowerCase()}` : statusLabel[item as ComplianceControlStatus] ?? item}</option>)}</select><ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 size-4 text-slate-400" /></label>;
+}
+
+function IconButton({ label, onClick, children, disabled = false }: { label: string; onClick: () => void; children: React.ReactNode; disabled?: boolean }) {
+  return <button type="button" title={label} aria-label={label} onClick={onClick} disabled={disabled} className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-[var(--surface)] text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300">{children}</button>;
+}
+
+function MiniMetric({ label, value, embedded = false }: { label: string; value: string | number; embedded?: boolean }) {
+  return <div className={embedded ? "" : "surface-panel p-5"}><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-xl font-semibold tabular-nums">{value}</p></div>;
+}
+
+function DetailGrid({ items }: { items: Array<[string, string]> }) {
+  return <dl className="grid gap-4 sm:grid-cols-2">{items.map(([label, value]) => <div key={label} className="surface-panel p-4"><dt className="text-[11px] font-semibold uppercase text-slate-500">{label}</dt><dd className="mt-2 text-sm leading-6">{value}</dd></div>)}</dl>;
+}
+
+function TextBlock({ title, value }: { title: string; value?: string }) {
+  return <section><h3 className="text-xs font-semibold uppercase text-slate-500">{title}</h3><p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700 dark:text-slate-300">{value || "Unavailable"}</p></section>;
+}
+
+function Notice({ text }: { text: string }) {
+  return <div className="flex gap-3 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"><CircleAlert className="mt-0.5 size-4 shrink-0" />{text}</div>;
+}
+
+function EmptyMessage({ message }: { message: string }) {
+  return <div className="grid min-h-40 place-items-center p-6 text-center"><div><Activity className="mx-auto size-5 text-slate-400" /><p className="mt-3 text-sm text-slate-500">{message}</p></div></div>;
+}
+
+function validDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Unavailable" : date.toLocaleString();
 }
 
 export function ComplianceWorkspace({ data }: { data: ComplianceData }) {
   const [view, setView] = useState<ViewId>("overview");
-  const content = useMemo(() => {
-    if (view === "regulations") return <RegulationsView data={data} />;
-    if (view === "actions") return <ActionsView data={data} />;
-    if (view === "evidence") return <EvidenceView data={data} />;
-    if (view === "coverage") return <CoverageView data={data} />;
-    if (view === "purview") return <PurviewView />;
-    return <OverviewView data={data} />;
-  }, [data, view]);
-  return <section className="space-y-6"><nav aria-label="Compliance report views" className="app-scrollbar flex gap-1 overflow-x-auto border-b border-slate-200 pb-px dark:border-slate-800">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-xs font-semibold transition ${view === item.id ? "border-blue-600 text-blue-700 dark:text-blue-300" : "border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white"}`}><item.icon className="size-4" />{item.label}</button>)}</nav>{content}</section>;
+  return <section className="space-y-6"><div className="flex flex-col gap-3 border-b border-slate-200 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800"><nav aria-label="Compliance report views" className="app-scrollbar flex min-w-0 gap-1 overflow-x-auto pb-px">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${view === item.id ? "border-blue-600 text-blue-700 dark:text-blue-300" : "border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white"}`}><item.icon className="size-4" />{item.label}</button>)}</nav><div className="flex shrink-0 gap-2 pb-2"><button onClick={() => exportWorkbook(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-[var(--surface)] px-3 text-xs font-semibold dark:border-slate-700"><Download className="size-4" />Excel workbook</button><button onClick={() => printExecutiveReport(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-[var(--surface)] px-3 text-xs font-semibold dark:border-slate-700"><FileCheck2 className="size-4" />Print or PDF</button></div></div>{view === "frameworks" ? <FrameworksView data={data} /> : view === "actions" ? <ActionsView data={data} /> : view === "evidence" ? <EvidenceView data={data} /> : view === "coverage" ? <CoverageView data={data} /> : view === "purview" ? <PurviewView /> : <ExecutiveView data={data} />}</section>;
 }

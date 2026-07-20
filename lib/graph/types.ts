@@ -37,13 +37,15 @@ export type DashboardRow = {
 
 export type ChartDatum = { name: string; value: number; color?: string };
 
+export type ComplianceControlStatus = "passed" | "partial" | "open" | "notApplicable" | "manual" | "evidenceUnavailable" | "permissionRequired" | "licenseRequired" | "error";
+
 export type ComplianceControl = {
   id: string;
   title: string;
   references: Array<{ name: string; url?: string }>;
   category: string;
   service: string;
-  status: "passed" | "partial" | "open";
+  status: ComplianceControlStatus;
   score: number;
   maxScore: number;
   evidence: string;
@@ -52,6 +54,22 @@ export type ComplianceControl = {
   implementationCost?: string;
   userImpact?: string;
   threats: string[];
+  frameworks: string[];
+  assessmentMethod: "Microsoft Secure Score" | "Microsoft Graph" | "Manual";
+  evidenceSource: string;
+  evidenceTimestamp: string;
+  confidence: "High" | "Medium" | "Low";
+  severity: "Critical" | "High" | "Medium" | "Low" | "Informational";
+  currentState: string;
+  expectedState: string;
+  objective?: string;
+  businessImpact?: string;
+  technicalImpact?: string;
+  owner?: string;
+  dueDate?: string;
+  remediationStatus: "Not started" | "In progress" | "Completed" | "Accepted risk";
+  exceptionStatus: "None" | "Requested" | "Approved";
+  recommendationLinks: Array<{ label: string; url: string }>;
 };
 
 export type ComplianceFramework = {
@@ -64,6 +82,10 @@ export type ComplianceFramework = {
   open: number;
   availablePoints: number;
   achievedPoints: number;
+  version: string;
+  description: string;
+  source: string;
+  availability: "available" | "partial" | "manual" | "purview" | "license" | "notConfigured" | "comingLater";
 };
 
 export type ComplianceEvidenceSource = {

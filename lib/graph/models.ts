@@ -9,6 +9,7 @@ import { getDirectoryAudits } from "./services/activity";
 import { getSecureScoreControls, getSecureScores } from "./services/security";
 import { getAppRegistrations, getIntuneApplications, getServicePrincipals } from "./services/applications";
 import { normalizeSecureScoreFinding } from "@/lib/findings/normalize";
+import { extractSafeLinks, plainTextFromHtml, recommendationSummary, safeExternalUrl } from "@/lib/compliance/content";
 
 const now = () => new Date().toISOString();
 const dateText = (value?: string) => {
@@ -299,35 +300,56 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
   const tenantScores = new Map((latestScore?.controlScores ?? []).map((item) => [item.controlName, item.score ?? 0]));
   const frameworkMap = new Map<string, ComplianceFramework>();
   const technicalControls: ComplianceControl[] = [];
+  const technicalControlIds = new Set<string>();
   const mappedProfileIds = new Set<string>();
   if (controlsResult.ok) {
     controlsResult.data.items.filter((profile) => !profile.deprecated && (profile.maxScore ?? 0) > 0).forEach((profile) => {
+      if (technicalControlIds.has(profile.id)) return;
+      technicalControlIds.add(profile.id);
       const scoreValue = Math.min(profile.maxScore ?? 0, Math.max(0, tenantScores.get(profile.id) ?? 0));
       const maxScore = profile.maxScore ?? 0;
-      const controlStatus: ComplianceControl["status"] = scoreValue >= maxScore ? "passed" : scoreValue > 0 ? "partial" : "open";
+      const controlStatus: "passed" | "partial" | "open" = scoreValue >= maxScore ? "passed" : scoreValue > 0 ? "partial" : "open";
+      const remainingPoints = Math.max(0, maxScore - scoreValue);
+      const severity: ComplianceControl["severity"] = remainingPoints >= 10 ? "Critical" : remainingPoints >= 5 ? "High" : remainingPoints >= 2 ? "Medium" : remainingPoints > 0 ? "Low" : "Informational";
+      const recommendation = plainTextFromHtml(profile.remediation);
+      const threats = (profile.threats ?? []).map(plainTextFromHtml).filter(Boolean);
       const baseControl: ComplianceControl = {
         id: profile.id,
-        title: profile.title ?? profile.id,
+        title: plainTextFromHtml(profile.title) || profile.id,
         references: [],
-        category: profile.category ?? "Other",
-        service: profile.service ?? "Microsoft 365",
+        category: plainTextFromHtml(profile.category) || "Other",
+        service: plainTextFromHtml(profile.service) || "Microsoft 365",
         status: controlStatus,
         score: scoreValue,
         maxScore,
-        evidence: `${scoreValue} of ${maxScore} Microsoft Secure Score points achieved for ${profile.id}.`,
-        recommendation: controlStatus === "passed" ? undefined : profile.remediation,
-        actionUrl: profile.actionUrl,
+        evidence: `${scoreValue} of ${maxScore} Microsoft Secure Score points achieved for ${profile.id}. This is technical evidence and does not prove regulatory compliance.`,
+        recommendation: controlStatus === "passed" ? undefined : recommendationSummary(profile.remediation, 500),
+        actionUrl: safeExternalUrl(profile.actionUrl),
         implementationCost: profile.implementationCost,
         userImpact: profile.userImpact,
-        threats: profile.threats ?? [],
+        threats,
+        frameworks: [],
+        assessmentMethod: "Microsoft Secure Score",
+        evidenceSource: "Microsoft Graph security/secureScores and security/secureScoreControlProfiles",
+        evidenceTimestamp: scoresResult.ok ? scoresResult.fetchedAt : controlsResult.fetchedAt,
+        confidence: latestScore ? "High" : "Low",
+        severity,
+        currentState: `${scoreValue} of ${maxScore} available Secure Score points achieved`,
+        expectedState: controlStatus === "passed" ? "Available Secure Score points achieved" : recommendation || "Expected configuration is not described by Microsoft Graph.",
+        objective: plainTextFromHtml(profile.remediationImpact) || undefined,
+        businessImpact: threats.length ? `Reduces exposure to ${threats.join(", ")}.` : undefined,
+        technicalImpact: plainTextFromHtml(profile.remediationImpact) || undefined,
+        remediationStatus: controlStatus === "passed" ? "Completed" : "Not started",
+        exceptionStatus: "None",
+        recommendationLinks: extractSafeLinks(profile.remediation),
       };
       technicalControls.push(baseControl);
       (profile.complianceInformation ?? []).forEach((mapping) => {
-        const name = mapping.certificationName?.trim();
+        const name = plainTextFromHtml(mapping.certificationName).trim();
         if (!name) return;
         const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-        const existing = frameworkMap.get(id) ?? { id, name, score: null, controls: [], passed: 0, partial: 0, open: 0, availablePoints: 0, achievedPoints: 0 };
-        const references = (mapping.certificationControls ?? []).flatMap((control) => control.name ? [{ name: control.name, url: control.url }] : []);
+        const existing: ComplianceFramework = frameworkMap.get(id) ?? { id, name, version: "Microsoft mapping version not reported", description: "Technical readiness over explicitly mapped Secure Score controls.", source: "Microsoft Graph Secure Score control profile complianceInformation", availability: "partial", score: null, controls: [], passed: 0, partial: 0, open: 0, availablePoints: 0, achievedPoints: 0 };
+        const references = (mapping.certificationControls ?? []).flatMap((control) => control.name ? [{ name: plainTextFromHtml(control.name), url: safeExternalUrl(control.url) }] : []);
         existing.controls.push({ ...baseControl, id: `${id}-${profile.id}`, references });
         mappedProfileIds.add(profile.id);
         existing.availablePoints += maxScore;
@@ -340,6 +362,25 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
   const frameworks = [...frameworkMap.values()].map((framework) => ({ ...framework, score: framework.availablePoints > 0 ? Math.round((framework.achievedPoints / framework.availablePoints) * 100) : null })).sort((a, b) => {
     const priority = (name: string) => /gdpr/i.test(name) ? 0 : /iso.?27001/i.test(name) ? 1 : /hipaa/i.test(name) ? 2 : 3;
     return priority(a.name) - priority(b.name) || a.name.localeCompare(b.name);
+  });
+  frameworks.forEach((framework) => {
+    framework.version = "Microsoft mapping version not reported";
+    framework.description = "Technical readiness calculated only from Microsoft Secure Score controls that include an explicit framework mapping.";
+    framework.source = "Microsoft Graph Secure Score control profile complianceInformation";
+    framework.availability = "partial";
+    framework.controls.forEach((control) => {
+      control.frameworks = [framework.name];
+    });
+  });
+  const frameworkNamesByControl = new Map<string, Set<string>>();
+  frameworks.forEach((framework) => framework.controls.forEach((control) => {
+    const profileId = control.id.slice(framework.id.length + 1);
+    const names = frameworkNamesByControl.get(profileId) ?? new Set<string>();
+    names.add(framework.name);
+    frameworkNamesByControl.set(profileId, names);
+  }));
+  technicalControls.forEach((control) => {
+    control.frameworks = [...(frameworkNamesByControl.get(control.id) ?? [])].sort();
   });
   const mappedControls = mappedProfileIds.size;
   technicalControls.sort((a, b) => (b.maxScore - b.score) - (a.maxScore - a.score) || a.title.localeCompare(b.title));
