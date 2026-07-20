@@ -104,3 +104,32 @@ export async function graphCollection<T>(request: NextRequest, path: string, opt
 
   return { ok: true, data: { items, count: items.length }, fetchedAt };
 }
+
+export async function graphCsvReport(request: NextRequest, path: string): Promise<GraphResult<Array<Record<string, string>>>> {
+  const { accessToken, tenantId } = await context(request);
+  if (!accessToken || !tenantId) return { ok: false, error: failure(401) };
+  const url = path.startsWith("http") ? path : `${GRAPH_ROOT}${path}`;
+  const cacheKey = `${tenantId}:csv:${url}`;
+  const cached = responseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return { ok: true, data: cached.value as Array<Record<string, string>>, fetchedAt: cached.fetchedAt };
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}`, Accept: "text/csv" }, redirect: "follow", cache: "no-store", signal: controller.signal });
+    if (!response.ok) { const body = await response.text(); return { ok: false, error: failure(response.status, undefined, body.slice(0, 300)) }; }
+    const rows = parseCsv(await response.text());
+    const fetchedAt = new Date().toISOString();
+    responseCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, fetchedAt, value: rows });
+    return { ok: true, data: rows, fetchedAt };
+  } catch (error) {
+    return { ok: false, error: { state: "error", status: 0, code: error instanceof Error && error.name === "AbortError" ? "Timeout" : "NetworkError", message: error instanceof Error && error.name === "AbortError" ? "Microsoft Graph did not respond in time." : "Cloptyx could not retrieve the Microsoft 365 usage report." } };
+  } finally { clearTimeout(timeout); }
+}
+
+export function parseCsv(input: string): Array<Record<string, string>> {
+  const matrix: string[][] = []; let row: string[] = []; let value = ""; let quoted = false;
+  for (let index = 0; index < input.length; index += 1) { const char = input[index]; const next = input[index + 1]; if (char === '"' && quoted && next === '"') { value += '"'; index += 1; } else if (char === '"') quoted = !quoted; else if (char === "," && !quoted) { row.push(value); value = ""; } else if ((char === "\n" || char === "\r") && !quoted) { if (char === "\r" && next === "\n") index += 1; row.push(value); if (row.some(Boolean)) matrix.push(row); row = []; value = ""; } else value += char; }
+  if (value || row.length) { row.push(value); matrix.push(row); }
+  const headers = matrix.shift()?.map((item) => item.replace(/^\uFEFF/, "").trim()) ?? [];
+  return matrix.map((cells) => Object.fromEntries(headers.map((header, index) => [header, cells[index]?.trim() ?? ""])));
+}

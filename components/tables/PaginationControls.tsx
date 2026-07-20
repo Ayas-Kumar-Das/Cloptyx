@@ -1,0 +1,10 @@
+"use client";
+
+import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight } from "lucide-react";
+
+type Props = { page: number; pages: number; pageSize: number; total: number; onPage: (page: number) => void; onPageSize: (size: number) => void };
+
+export function PaginationControls({ page, pages, pageSize, total, onPage, onPageSize }: Props) {
+  const button = "grid size-8 place-items-center rounded-md border border-slate-200 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700";
+  return <nav aria-label="Table pagination" className="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800"><p><span className="font-semibold text-slate-900 dark:text-white">{total}</span> results | Page {page} of {pages}</p><div className="flex flex-wrap items-center gap-2"><label>Rows <select value={pageSize} onChange={(event) => onPageSize(Number(event.target.value))} className="ml-1 h-8 rounded-md border border-slate-200 bg-[var(--surface)] px-2 dark:border-slate-700"><option>25</option><option>50</option><option>100</option></select></label><label>Page <input type="number" min={1} max={pages} value={page} onChange={(event) => onPage(Math.max(1, Math.min(pages, Number(event.target.value) || 1)))} className="ml-1 h-8 w-16 rounded-md border border-slate-200 bg-[var(--surface)] px-2 dark:border-slate-700" /></label><button type="button" className={button} disabled={page === 1} onClick={() => onPage(1)} aria-label="First page"><ChevronsLeft className="size-4" /></button><button type="button" className={button} disabled={page === 1} onClick={() => onPage(page - 1)} aria-label="Previous page"><ChevronLeft className="size-4" /></button><button type="button" className={button} disabled={page === pages} onClick={() => onPage(page + 1)} aria-label="Next page"><ChevronRight className="size-4" /></button><button type="button" className={button} disabled={page === pages} onClick={() => onPage(pages)} aria-label="Last page"><ChevronsRight className="size-4" /></button></div></nav>;
+}

@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, PanelRightOpen } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns3, Download, PanelRightOpen } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { DashboardRow } from "@/lib/graph/types";
 import { SearchInput } from "@/components/forms/SearchInput";
 import { DetailsDrawer } from "@/components/overlays/DetailsDrawer";
 import { safeSpreadsheetCell } from "@/lib/compliance/content";
+import { PaginationControls } from "@/components/tables/PaginationControls";
 
 type SortKey = "primary" | "status" | "timestamp";
 type ColumnKey = "details" | "category" | "date" | "status";
@@ -38,7 +39,7 @@ export function DataTable({ rows }: { rows: DashboardRow[] }) {
   const deferredQuery = useDeferredValue(query);
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(15);
+  const [pageSize, setPageSize] = useState(25);
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "timestamp", direction: "desc" });
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState<ColumnKey[]>(["details", "category", "date", "status"]);
@@ -123,7 +124,7 @@ export function DataTable({ rows }: { rows: DashboardRow[] }) {
         </table>
       </div>
 
-      <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-500 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><span>{filtered.length} records</span><label>Rows <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} className="ml-1 rounded bg-slate-100 px-2 py-1 outline-none focus:ring-2 focus:ring-blue-500 dark:bg-slate-800"><option value={15}>15</option><option value={30}>30</option><option value={50}>50</option></select></label></div><div className="flex items-center gap-2"><button aria-label="Previous page" disabled={page === 1} onClick={() => setPage((value) => Math.max(1, value - 1))} className="grid size-8 place-items-center rounded-md hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"><ChevronLeft className="size-4" /></button><span className="tabular-nums">{page} / {pages}</span><button aria-label="Next page" disabled={page === pages} onClick={() => setPage((value) => Math.min(pages, value + 1))} className="grid size-8 place-items-center rounded-md hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"><ChevronRight className="size-4" /></button></div></div>
+      <PaginationControls page={Math.min(page, pages)} pages={pages} pageSize={pageSize} total={filtered.length} onPage={setPage} onPageSize={setPageSize} />
     </section>
 
     <DetailsDrawer open={Boolean(selected)} title={selected?.primary ?? "Record details"} eyebrow="Record details" close={() => setSelected(null)}>{selected && <><div className="-mx-5 -mt-6 mb-6 overflow-x-auto border-b border-slate-200 px-5 dark:border-slate-700 sm:-mx-6 sm:px-6" role="tablist" aria-label="Record information">{(["overview", "details", "raw", "reference"] as DrawerTab[]).map((tab) => <button key={tab} role="tab" aria-selected={drawerTab === tab} onClick={() => setDrawerTab(tab)} className={`mr-5 whitespace-nowrap border-b-2 py-3 text-xs font-semibold capitalize ${drawerTab === tab ? "border-blue-600 text-blue-700 dark:text-blue-300" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"}`}>{tab === "raw" ? "Raw data" : tab === "reference" ? "Microsoft reference" : tab}</button>)}</div>

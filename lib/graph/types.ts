@@ -89,6 +89,10 @@ export type FindingRecord = {
   effort: string | null;
   owner: null;
   dueDate: null;
+  affectedResources: string[];
+  evidenceStatus: "Available" | "Unavailable";
+  status: "Open" | "In progress" | "Resolved" | "Accepted risk";
+  firstObserved: string | null;
 };
 
 export type RecommendationRecord = {
@@ -108,6 +112,7 @@ export type RecommendationRecord = {
   validationMethod: string;
   rollbackConsideration: string;
   status: "Not started";
+  relatedFrameworks: string[];
 };
 
 export type ComplianceControlStatus = "passed" | "partial" | "open" | "notApplicable" | "manual" | "evidenceUnavailable" | "permissionRequired" | "licenseRequired" | "error";
@@ -149,6 +154,7 @@ export type ComplianceFramework = {
   id: string;
   name: string;
   score: number | null;
+  assessmentCoverage: number | null;
   controls: ComplianceControl[];
   passed: number;
   partial: number;

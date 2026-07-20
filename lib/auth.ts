@@ -83,6 +83,7 @@ export const authOptions: NextAuthOptions = {
                   "Sites.Read.All",
                   "Policy.Read.All",
                   "AuditLog.Read.All",
+                  "Reports.Read.All",
                   "SecurityEvents.Read.All",
                   "DeviceManagementManagedDevices.Read.All",
                   "DeviceManagementConfiguration.Read.All",
