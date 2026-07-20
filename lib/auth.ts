@@ -55,6 +55,7 @@ export const authOptions: NextAuthOptions = {
   },
   pages: {
     signIn: "/",
+    error: "/",
   },
   providers: [
     ...(microsoftAuthConfigured
