@@ -16,7 +16,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ComplianceControl, ComplianceFramework, DashboardSectionModel } from "@/lib/graph/types";
 
 type ComplianceData = NonNullable<DashboardSectionModel["compliance"]>;
@@ -112,7 +112,7 @@ function ChartPanel({ title, description, data }: { title: string; description: 
     return name && Number.isFinite(value) && value > 0 ? [{ name, value }] : [];
   }).sort((a, b) => b.value - a.value).slice(0, 10);
   const maximum = values.length ? Math.max(...values.map((item) => item.value)) : 0;
-  return <section className="surface-panel min-w-0 p-5 sm:p-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p><div className="mt-5 h-80 min-w-0">{values.length && maximum > 0 ? <ResponsiveContainer width="100%" height="100%"><BarChart data={values} layout="vertical" margin={{ left: 8, right: 16 }}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, maximum]} allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "var(--text-muted)" }} /><YAxis type="category" dataKey="name" width={115} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "var(--text-muted)" }} /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="value" fill="#2563eb" radius={[0, 4, 4, 0]} /></BarChart></ResponsiveContainer> : <div className="grid h-full place-items-center text-sm text-slate-500">Coverage data unavailable</div>}</div></section>;
+  return <section className="surface-panel min-w-0 p-5 sm:p-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p>{values.length && maximum > 0 ? <div className="mt-6 space-y-4" role="img" aria-label={`${title}. ${values.map((item) => `${item.name}: ${item.value}`).join(", ")}`}>{values.map((item) => <div key={item.name} className="grid min-w-0 grid-cols-[minmax(90px,0.45fr)_minmax(120px,1fr)_36px] items-center gap-3"><span className="truncate text-xs font-medium text-slate-700 dark:text-slate-300" title={item.name}>{item.name}</span><div className="h-3 overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800"><div className="h-full rounded-sm bg-blue-600 transition-[width] duration-300" style={{ width: `${Math.max(4, (item.value / maximum) * 100)}%` }} /></div><span className="text-right text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">{item.value}</span></div>)}</div> : <div className="grid h-64 place-items-center text-sm text-slate-500">Coverage data unavailable</div>}</section>;
 }
 
 const purviewCapabilities = [
