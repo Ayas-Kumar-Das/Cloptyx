@@ -11,6 +11,7 @@ import { RecommendationsTable } from "@/components/tables/RecommendationsTable";
 import { MissingPermissionPanel, PermissionCenter } from "@/components/dashboard/PermissionAccess";
 import { UsersTable } from "@/components/tables/UsersTable";
 import { InteractiveBarChart } from "@/components/charts/InteractiveBarChart";
+import { IntelligenceCanvas } from "@/components/charts/IntelligenceCanvas";
 import { ComplianceWorkspace } from "./ComplianceWorkspace";
 import { MetricCard } from "./MetricCard";
 import { StatePanel } from "./StatePanel";
@@ -25,40 +26,45 @@ function Metrics({ model }: { model: DashboardSectionModel }) {
   return <section aria-label="Summary metrics" className="grid grid-flow-dense gap-3 sm:grid-cols-2 xl:grid-cols-4">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</section>;
 }
 
-function Table({ model, title }: { model: DashboardSectionModel; title: string }) {
-  return <section className="min-w-0"><div className="mb-4 flex items-end justify-between gap-4 border-b border-[var(--border)] pb-3"><div><p className="font-mono text-[10px] font-semibold text-[var(--accent)]">LIVE RECORDS</p><h2 className="mt-1 text-base font-semibold text-[var(--text-strong)]">{title}</h2></div><p className="hidden text-xs leading-5 text-[var(--text-muted)] md:block">Search, filter, inspect, and export.</p></div>{model.rows.length ? <DataTable rows={model.rows} /> : <StatePanel state="empty" message="No detailed records were returned for this section." />}</section>;
+function Table({ model, title, initialStatus = "all" }: { model: DashboardSectionModel; title: string; initialStatus?: string }) {
+  return <section className="min-w-0"><div className="mb-4 flex items-end justify-between gap-4 border-b border-[var(--border)] pb-3"><div><p className="font-mono text-[10px] font-semibold text-[var(--accent)]">LIVE RECORDS</p><h2 className="mt-1 text-base font-semibold text-[var(--text-strong)]">{title}</h2></div><p className="hidden text-xs leading-5 text-[var(--text-muted)] md:block">Search, filter, inspect, and export.</p></div>{model.rows.length ? <DataTable key={initialStatus} rows={model.rows} initialStatus={initialStatus} /> : <StatePanel state="empty" message="No detailed records were returned for this section." />}</section>;
+}
+
+function GenericModuleContent({ model, title }: { model: DashboardSectionModel; title: string }) {
+  const [status, setStatus] = useState<string | null>(null);
+  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} selectedStatus={status} onStatusSelect={setStatus} /><Table model={model} title={title} initialStatus={status ?? "all"} /></div>;
 }
 
 function UsersContent({ model }: { model: DashboardSectionModel }) {
   const [type, setType] = useState<string | null>(null);
-  return <div className="space-y-7"><Metrics model={model} />{model.charts.donut && <InteractiveBarChart title="User type distribution" description="Select a user type to filter the inventory" data={model.charts.donut.data} selected={type} onSelect={(value) => setType((current) => current === value ? null : value.slice(0, -1))} />}{model.users ? <UsersTable key={type ?? "all"} users={model.users} initialType={type ?? "all"} /> : <StatePanel state="empty" message="User inventory was not returned." />}</div>;
+  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{model.charts.donut && <InteractiveBarChart title="User type distribution" description="Select a user type to filter the inventory" data={model.charts.donut.data} selected={type} onSelect={(value) => setType((current) => current === value ? null : value.slice(0, -1))} />}{model.users ? <UsersTable key={type ?? "all"} users={model.users} initialType={type ?? "all"} /> : <StatePanel state="empty" message="User inventory was not returned." />}</div>;
 }
 
 function LicencesContent({ model }: { model: DashboardSectionModel }) {
   const [state, setState] = useState<string | null>(null);
   const stateData = model.licences ? [...new Set(model.licences.flatMap((item) => item.capabilityStatus ? [item.capabilityStatus] : []))].map((name) => ({ name, value: model.licences!.filter((item) => item.capabilityStatus === name).length })) : [];
-  return <div className="space-y-7"><Metrics model={model} />{stateData.length > 0 && <InteractiveBarChart title="Subscription capability states" description="Select a state to filter the SKU inventory" data={stateData} selected={state} onSelect={(value) => setState((current) => current === value ? null : value)} />}{model.licences ? <LicenceTable key={state ?? "all"} licences={model.licences} initialState={state ?? "all"} /> : <StatePanel state="empty" message="Licence inventory was not returned." />}</div>;
+  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{stateData.length > 0 && <InteractiveBarChart title="Subscription capability states" description="Select a state to filter the SKU inventory" data={stateData} selected={state} onSelect={(value) => setState((current) => current === value ? null : value)} />}{model.licences ? <LicenceTable key={state ?? "all"} licences={model.licences} initialState={state ?? "all"} /> : <StatePanel state="empty" message="Licence inventory was not returned." />}</div>;
 }
 
 function FindingsContent({ model }: { model: DashboardSectionModel }) {
   const [severity, setSeverity] = useState<string | null>(null);
-  return <div className="space-y-7"><Metrics model={model} />{model.charts.donut && <InteractiveBarChart title="Critical findings by severity" description="Cloptyx classification based on score impact and Microsoft threat context" data={model.charts.donut.data} selected={severity} onSelect={(value) => setSeverity((current) => current === value ? null : value)} />}{model.findings ? <FindingsTable key={severity ?? "all"} findings={model.findings} initialSeverity={severity ?? "all"} /> : <StatePanel state="empty" message="No classified findings were returned." />}</div>;
+  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{model.charts.donut && <InteractiveBarChart title="Critical findings by severity" description="Cloptyx classification based on score impact and Microsoft threat context" data={model.charts.donut.data} selected={severity} onSelect={(value) => setSeverity((current) => current === value ? null : value)} />}{model.findings ? <FindingsTable key={severity ?? "all"} findings={model.findings} initialSeverity={severity ?? "all"} /> : <StatePanel state="empty" message="No classified findings were returned." />}</div>;
 }
 
 function RecommendationsContent({ model }: { model: DashboardSectionModel }) {
   const [service, setService] = useState<string | null>(null);
-  return <div className="space-y-7"><Metrics model={model} />{model.charts.bar && <InteractiveBarChart title="Recommendations by Microsoft service" description="Select a service to filter the action list" data={model.charts.bar.data} selected={service} onSelect={(value) => setService((current) => current === value ? null : value)} />}{model.recommendations ? <RecommendationsTable key={service ?? "all"} recommendations={model.recommendations} initialService={service ?? "all"} /> : <StatePanel state="empty" message="No recommendations were returned." />}</div>;
+  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{model.charts.bar && <InteractiveBarChart title="Recommendations by Microsoft service" description="Select a service to filter the action list" data={model.charts.bar.data} selected={service} onSelect={(value) => setService((current) => current === value ? null : value)} />}{model.recommendations ? <RecommendationsTable key={service ?? "all"} recommendations={model.recommendations} initialService={service ?? "all"} /> : <StatePanel state="empty" message="No recommendations were returned." />}</div>;
 }
 
 function OverviewContent({ model }: { model: DashboardSectionModel }) {
   const router = useRouter();
   const inventoryRoutes: Record<string, string> = { Users: "users", Groups: "groups", Applications: "applications", "Entra devices": "devices", "Intune devices": "intune-overview" };
-  return <div className="space-y-8"><Metrics model={model} /><div className="grid gap-5 xl:grid-cols-2">{model.charts.bar && <InteractiveBarChart title="Tenant inventory" description="Select an inventory area to open its records" data={model.charts.bar.data} onSelect={(name) => router.push(`/dashboard/${inventoryRoutes[name] ?? "overview"}`)} />}{model.charts.donut && <InteractiveBarChart title="User type distribution" description="Select a user type to inspect identities" data={model.charts.donut.data} onSelect={(name) => router.push(name === "Guests" ? "/dashboard/guest-users" : "/dashboard/users")} />}</div><Table model={model} title="Tenant identity and recent material changes" /></div>;
+  return <div className="space-y-8"><Metrics model={model} /><IntelligenceCanvas model={model} /><div className="grid gap-5 xl:grid-cols-2">{model.charts.bar && <InteractiveBarChart title="Tenant inventory" description="Select an inventory area to open its records" data={model.charts.bar.data} onSelect={(name) => router.push(`/dashboard/${inventoryRoutes[name] ?? "overview"}`)} />}{model.charts.donut && <InteractiveBarChart title="User type distribution" description="Select a user type to inspect identities" data={model.charts.donut.data} onSelect={(name) => router.push(name === "Guests" ? "/dashboard/guest-users" : "/dashboard/users")} />}</div><Table model={model} title="Tenant identity and recent material changes" /></div>;
 }
 
 function ExecutiveContent({ model }: { model: DashboardSectionModel }) {
   const router = useRouter();
-  return <div className="space-y-7"><Metrics model={model} /><div className="grid gap-5 xl:grid-cols-2">{model.charts.donut && <InteractiveBarChart title="Priority risk distribution" description="Select a severity to open Critical Findings" data={model.charts.donut.data} onSelect={() => router.push("/dashboard/critical-findings")} />}{model.charts.bar && <InteractiveBarChart title="Improvement opportunities by service" description="Select a service to open Recommendations" data={model.charts.bar.data} onSelect={() => router.push("/dashboard/recommendations")} />}</div>{model.charts.line ? <DashboardCharts charts={{ line: model.charts.line }} /> : <div className="surface-panel p-5 text-sm text-slate-500">Historical comparison will become available after multiple Microsoft Secure Score assessments.</div>}<Table model={model} title="Top risks and recommended next actions" /></div>;
+  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} /><div className="grid gap-5 xl:grid-cols-2">{model.charts.donut && <InteractiveBarChart title="Priority risk distribution" description="Select a severity to open Critical Findings" data={model.charts.donut.data} onSelect={() => router.push("/dashboard/critical-findings")} />}{model.charts.bar && <InteractiveBarChart title="Improvement opportunities by service" description="Select a service to open Recommendations" data={model.charts.bar.data} onSelect={() => router.push("/dashboard/recommendations")} />}</div>{model.charts.line ? <DashboardCharts charts={{ line: model.charts.line }} /> : <div className="surface-panel p-5 text-sm text-slate-500">Historical comparison will become available after multiple Microsoft Secure Score assessments.</div>}<Table model={model} title="Top risks and recommended next actions" /></div>;
 }
 
 export function SectionContent({ model }: { model: DashboardSectionModel }) {
@@ -71,16 +77,16 @@ export function SectionContent({ model }: { model: DashboardSectionModel }) {
   const inventory = ["users", "guest-users", "devices", "applications", "service-principals", "app-registrations", "app-credentials", "licenses", "groups", "domains", "intune-applications"].includes(model.section);
 
   if (overview) return <OverviewContent model={model} />;
-  if (activity) return <div className="space-y-7"><div><h2 className="mb-4 text-base font-semibold">Change patterns</h2><DashboardCharts charts={model.charts} /></div><Metrics model={model} /><Table model={model} title="Activity timeline" /></div>;
-  if (model.section === "compliance-report") return <div className="space-y-7"><Metrics model={model} />{model.compliance && <ComplianceWorkspace data={model.compliance} />}</div>;
+  if (activity) return <GenericModuleContent model={model} title="Activity timeline" />;
+  if (model.section === "compliance-report") return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{model.compliance && <ComplianceWorkspace data={model.compliance} />}</div>;
   if (model.section === "users" || model.section === "guest-users") return <UsersContent model={model} />;
   if (model.section === "licenses") return <LicencesContent model={model} />;
   if (model.section === "critical-findings") return <FindingsContent model={model} />;
   if (model.section === "recommendations") return <RecommendationsContent model={model} />;
   if (model.section === "permission-center") return <PermissionCenter />;
   if (model.section === "executive-summary") return <ExecutiveContent model={model} />;
-  if (security) return <div className="space-y-7"><Metrics model={model} /><DashboardCharts charts={model.charts} /><Table model={model} title={model.section === "secure-score" ? "Scored controls" : model.section === "critical-findings" ? "Open control gaps" : "Priority actions"} /></div>;
-  if (policy) return <div className="space-y-7"><Metrics model={model} /><DashboardCharts charts={model.charts} /><Table model={model} title="Policy inventory" /></div>;
-  if (inventory) return <div className="space-y-7"><Metrics model={model} /><Table model={model} title="Inventory" /><DashboardCharts charts={model.charts} /></div>;
-  return <div className="space-y-7"><Metrics model={model} /><DashboardCharts charts={model.charts} /><Table model={model} title="Details" /></div>;
+  if (security) return <GenericModuleContent model={model} title={model.section === "secure-score" ? "Scored controls" : model.section === "critical-findings" ? "Open control gaps" : "Priority actions"} />;
+  if (policy) return <GenericModuleContent model={model} title="Policy inventory" />;
+  if (inventory) return <GenericModuleContent model={model} title="Inventory" />;
+  return <GenericModuleContent model={model} title="Details" />;
 }

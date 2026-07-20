@@ -34,10 +34,10 @@ function StatusChip({ value }: { value: string }) {
   return <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusClass(value)}`}><span className="truncate" title={value}>{value}</span></span>;
 }
 
-export function DataTable({ rows }: { rows: DashboardRow[] }) {
+export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[]; initialStatus?: string }) {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState(initialStatus);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "timestamp", direction: "desc" });
