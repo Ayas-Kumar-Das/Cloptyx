@@ -1,23 +1,23 @@
 "use client";
 
 import {
-  Activity,
-  BarChart3,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  CircleAlert,
-  ClipboardCheck,
+  Pulse as Activity,
+  ChartBar as BarChart3,
+  CaretDown as ChevronDown,
+  CaretLeft as ChevronLeft,
+  CaretRight as ChevronRight,
+  WarningCircle as CircleAlert,
+  ClipboardText as ClipboardCheck,
   Database,
-  Download,
-  ExternalLink,
+  DownloadSimple as Download,
+  ArrowSquareOut as ExternalLink,
   Eye,
-  FileCheck2,
-  FileJson,
-  LayoutDashboard,
+  FileText as FileCheck2,
+  FileJs as FileJson,
+  Gauge as LayoutDashboard,
   ListChecks,
   ShieldCheck,
-} from "lucide-react";
+} from "@phosphor-icons/react/ssr";
 import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { safeSpreadsheetCell } from "@/lib/compliance/content";
@@ -138,7 +138,7 @@ function StatusBadge({ status }: { status: ComplianceControlStatus }) {
 
 function ScoreRing({ score, label }: { score: number | null; label: string }) {
   const value = typeof score === "number" && Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
-  return <div className="grid place-items-center"><div className="grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(#2563eb ${value * 3.6}deg, var(--border) 0deg)` }}><div className="grid size-[104px] place-items-center rounded-full bg-[var(--surface)] text-center"><div><p className="text-3xl font-semibold tabular-nums">{score === null ? "N/A" : `${value}%`}</p><p className="mt-1 text-[10px] font-semibold uppercase text-slate-500">{label}</p></div></div></div></div>;
+  return <div className="grid place-items-center"><div className="grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(var(--accent) ${value * 3.6}deg, var(--border) 0deg)` }}><div className="grid size-[104px] place-items-center rounded-full bg-[var(--surface-raised)] text-center"><div><p className="metric-value text-3xl font-semibold text-[var(--text-strong)]">{score === null ? "N/A" : `${value}%`}</p><p className="mt-1 font-mono text-[9px] font-semibold text-[var(--text-muted)]">{label.toUpperCase()}</p></div></div></div></div>;
 }
 
 function OutcomeBar({ controls }: { controls: ComplianceControl[] }) {
@@ -284,5 +284,5 @@ function validDate(value: string) {
 
 export function ComplianceWorkspace({ data }: { data: ComplianceData }) {
   const [view, setView] = useState<ViewId>("overview");
-  return <section className="space-y-6"><div className="flex flex-col gap-3 border-b border-slate-200 sm:flex-row sm:items-end sm:justify-between dark:border-slate-800"><nav aria-label="Compliance report views" className="app-scrollbar flex min-w-0 gap-1 overflow-x-auto pb-px">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${view === item.id ? "border-blue-600 text-blue-700 dark:text-blue-300" : "border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white"}`}><item.icon className="size-4" />{item.label}</button>)}</nav><div className="flex shrink-0 gap-2 pb-2"><button onClick={() => exportWorkbook(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-[var(--surface)] px-3 text-xs font-semibold dark:border-slate-700"><Download className="size-4" />Excel workbook</button><button onClick={() => printExecutiveReport(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-[var(--surface)] px-3 text-xs font-semibold dark:border-slate-700"><FileCheck2 className="size-4" />Print or PDF</button></div></div>{view === "frameworks" ? <FrameworksView data={data} /> : view === "settings" ? <FrameworkSettingsView data={data} /> : view === "actions" ? <ActionsView data={data} /> : view === "evidence" ? <EvidenceView data={data} /> : view === "coverage" ? <CoverageView data={data} /> : view === "purview" ? <PurviewView /> : <ExecutiveView data={data} />}</section>;
+  return <section className="space-y-6"><div className="flex flex-col gap-3 border-b border-[var(--border)] sm:flex-row sm:items-end sm:justify-between"><nav aria-label="Compliance report views" className="app-scrollbar flex min-w-0 gap-1 overflow-x-auto pb-px">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${view === item.id ? "border-[var(--accent)] text-[var(--accent)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-strong)]"}`}><item.icon className="size-4" weight={view === item.id ? "duotone" : "regular"} />{item.label}</button>)}</nav><div className="flex shrink-0 gap-2 pb-2"><button onClick={() => exportWorkbook(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold transition hover:border-[var(--border-strong)]"><Download className="size-4 text-[var(--accent)]" weight="duotone" />Excel workbook</button><button onClick={() => printExecutiveReport(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold transition hover:border-[var(--border-strong)]"><FileCheck2 className="size-4 text-[var(--accent)]" weight="duotone" />Print or PDF</button></div></div>{view === "frameworks" ? <FrameworksView data={data} /> : view === "settings" ? <FrameworkSettingsView data={data} /> : view === "actions" ? <ActionsView data={data} /> : view === "evidence" ? <EvidenceView data={data} /> : view === "coverage" ? <CoverageView data={data} /> : view === "purview" ? <PurviewView /> : <ExecutiveView data={data} />}</section>;
 }

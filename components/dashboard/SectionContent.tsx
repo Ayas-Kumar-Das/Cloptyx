@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { LoaderCircle } from "lucide-react";
+import { CircleNotch } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 import { DataTable } from "@/components/tables/DataTable";
 import { FindingsTable } from "@/components/tables/FindingsTable";
@@ -18,15 +18,15 @@ import type { DashboardSectionModel } from "@/lib/graph/types";
 
 const DashboardCharts = dynamic(() => import("@/components/charts/DashboardCharts").then((module) => module.DashboardCharts), {
   ssr: false,
-  loading: () => <div className="surface-panel grid min-h-64 place-items-center text-center"><div><LoaderCircle className="mx-auto size-5 animate-spin text-blue-600 dark:text-blue-400" /><p className="mt-3 text-sm text-slate-500">Loading visualizations...</p></div></div>,
+  loading: () => <div className="surface-panel grid min-h-64 place-items-center text-center"><div><CircleNotch className="mx-auto size-5 animate-spin text-[var(--accent)]" weight="bold" /><p className="mt-3 text-sm text-[var(--text-muted)]">Loading visualizations...</p></div></div>,
 });
 
 function Metrics({ model }: { model: DashboardSectionModel }) {
-  return <section aria-label="Summary metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</section>;
+  return <section aria-label="Summary metrics" className="grid grid-flow-dense gap-3 sm:grid-cols-2 xl:grid-cols-4">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</section>;
 }
 
 function Table({ model, title }: { model: DashboardSectionModel; title: string }) {
-  return <section className="min-w-0"><div className="mb-4"><h2 className="text-base font-semibold text-slate-950 dark:text-white">{title}</h2><p className="mt-1 text-xs leading-5 text-slate-500">Search, filter, inspect, and export the live records returned for this module.</p></div>{model.rows.length ? <DataTable rows={model.rows} /> : <StatePanel state="empty" message="No detailed records were returned for this section." />}</section>;
+  return <section className="min-w-0"><div className="mb-4 flex items-end justify-between gap-4 border-b border-[var(--border)] pb-3"><div><p className="font-mono text-[10px] font-semibold text-[var(--accent)]">LIVE RECORDS</p><h2 className="mt-1 text-base font-semibold text-[var(--text-strong)]">{title}</h2></div><p className="hidden text-xs leading-5 text-[var(--text-muted)] md:block">Search, filter, inspect, and export.</p></div>{model.rows.length ? <DataTable rows={model.rows} /> : <StatePanel state="empty" message="No detailed records were returned for this section." />}</section>;
 }
 
 function UsersContent({ model }: { model: DashboardSectionModel }) {

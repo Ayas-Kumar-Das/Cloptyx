@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Columns3, Download, PanelRightOpen } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns, DownloadSimple, SidebarSimple } from "@phosphor-icons/react/ssr";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { DashboardRow } from "@/lib/graph/types";
 import { SearchInput } from "@/components/forms/SearchInput";
@@ -72,7 +72,7 @@ export function DataTable({ rows }: { rows: DashboardRow[] }) {
 
   function SortIcon({ column }: { column: SortKey }) {
     if (sort.key !== column) return null;
-    return sort.direction === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />;
+    return sort.direction === "asc" ? <ArrowUp className="size-3" weight="bold" /> : <ArrowDown className="size-3" weight="bold" />;
   }
 
   function exportRows() {
@@ -93,18 +93,18 @@ export function DataTable({ rows }: { rows: DashboardRow[] }) {
 
   return <>
     <section className="surface-panel min-w-0 overflow-hidden">
-      <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 border-t-2 border-t-[var(--accent)] p-4 lg:flex-row lg:items-center">
         <SearchInput value={query} onChange={setQuery} placeholder="Search current records" label="Search current records" className="flex-1" />
         <div className="flex flex-wrap gap-2">
-          <select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 min-w-0 rounded-md bg-slate-100 px-3 text-sm outline-none ring-1 ring-transparent focus:ring-blue-500 dark:bg-slate-950/70"><option value="all">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{value}</option>)}</select>
-          <div className="relative hidden sm:block"><button onClick={() => setColumnsOpen((value) => !value)} aria-expanded={columnsOpen} className="flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><Columns3 className="size-4" />Columns</button>{columnsOpen && <div className="surface-raised absolute right-0 top-11 z-20 w-48 border border-slate-200 p-2 dark:border-slate-700">{(["details", "category", "date", "status"] as ColumnKey[]).map((column) => <label key={column} className="flex items-center gap-2 rounded px-2 py-2 text-sm capitalize hover:bg-slate-50 dark:hover:bg-slate-800"><input type="checkbox" checked={visibleColumns.includes(column)} onChange={() => toggleColumn(column)} />{column}</label>)}</div>}</div>
-          <button onClick={exportRows} disabled={!filtered.length} className="flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-slate-600 transition hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"><Download className="size-4" /><span className="hidden sm:inline">Export</span></button>
+          <select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"><option value="all">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{value}</option>)}</select>
+          <div className="relative hidden sm:block"><button onClick={() => setColumnsOpen((value) => !value)} aria-expanded={columnsOpen} className="flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-strong)]"><Columns className="size-4" weight="duotone" />Columns</button>{columnsOpen && <div className="surface-raised absolute right-0 top-11 z-20 w-48 border border-[var(--border)] p-2">{(["details", "category", "date", "status"] as ColumnKey[]).map((column) => <label key={column} className="flex items-center gap-2 rounded px-2 py-2 text-sm capitalize hover:bg-[var(--surface-muted)]"><input type="checkbox" checked={visibleColumns.includes(column)} onChange={() => toggleColumn(column)} />{column}</label>)}</div>}</div>
+          <button onClick={exportRows} disabled={!filtered.length} className="flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-strong)] disabled:opacity-40"><DownloadSimple className="size-4" weight="duotone" /><span className="hidden sm:inline">Export</span></button>
         </div>
       </div>
 
       <div className="min-w-0 border-t border-slate-100 dark:border-slate-800">
         <table className="w-full table-fixed border-collapse text-left">
-          <thead className="sticky top-0 z-10 bg-slate-50/95 text-[11px] uppercase tracking-wide text-slate-500 backdrop-blur dark:bg-slate-950/95 dark:text-slate-400"><tr>
+          <thead className="sticky top-0 z-10 bg-[var(--surface-muted)]/95 font-mono text-[10px] text-[var(--text-muted)] backdrop-blur"><tr>
             <th className="w-auto px-4 py-3 font-semibold"><button onClick={() => changeSort("primary")} className="flex items-center gap-1">Name / activity<SortIcon column="primary" /></button></th>
             {visibleColumns.includes("details") && <th className="hidden w-[34%] px-4 py-3 font-semibold lg:table-cell">Details</th>}
             {visibleColumns.includes("category") && <th className="hidden w-36 px-4 py-3 font-semibold xl:table-cell">Category</th>}
@@ -112,13 +112,13 @@ export function DataTable({ rows }: { rows: DashboardRow[] }) {
             {visibleColumns.includes("status") && <th className="hidden w-32 px-4 py-3 font-semibold sm:table-cell"><button onClick={() => changeSort("status")} className="flex items-center gap-1">Status<SortIcon column="status" /></button></th>}
             <th className="w-14 px-3 py-3"><span className="sr-only">Actions</span></th>
           </tr></thead>
-          <tbody>{visible.map((row) => { const date = validDate(row.timestamp); return <tr key={row.id} className="border-t border-slate-100 transition hover:bg-blue-50/40 dark:border-slate-800 dark:hover:bg-blue-950/20">
+          <tbody>{visible.map((row) => { const date = validDate(row.timestamp); return <tr key={row.id} className="border-t border-[var(--border)] transition hover:bg-[var(--accent-soft)]">
             <td className="min-w-0 px-4 py-3.5 align-top"><span className="block truncate text-sm font-semibold text-slate-900 dark:text-white" title={row.primary}>{row.primary}</span><span className="mt-1 block truncate text-xs text-slate-500 lg:hidden" title={row.secondary}>{row.secondary}</span><span className="mt-2 block sm:hidden"><StatusChip value={row.status} /></span></td>
             {visibleColumns.includes("details") && <td className="hidden px-4 py-3.5 align-top text-sm text-slate-600 dark:text-slate-300 lg:table-cell"><span className="line-clamp-2 leading-5" title={row.secondary}>{row.secondary}</span></td>}
             {visibleColumns.includes("category") && <td className="hidden truncate px-4 py-3.5 text-sm text-slate-500 xl:table-cell" title={row.category ?? "Not reported"}>{row.category ?? "-"}</td>}
             {visibleColumns.includes("date") && <td className="hidden whitespace-nowrap px-4 py-3.5 text-xs text-slate-500 md:table-cell">{date ? date.toLocaleString() : "-"}</td>}
             {visibleColumns.includes("status") && <td className="hidden px-4 py-3.5 sm:table-cell"><StatusChip value={row.status} /></td>}
-            <td className="px-3 py-3.5 text-right align-top"><button onClick={() => openDrawer(row)} aria-label={`View details for ${row.primary}`} title="View details" className="grid size-8 place-items-center rounded-md text-blue-700 transition hover:bg-blue-100 dark:text-blue-300 dark:hover:bg-blue-950"><PanelRightOpen className="size-4" /></button></td>
+            <td className="px-3 py-3.5 text-right align-top"><button onClick={() => openDrawer(row)} aria-label={`View details for ${row.primary}`} title="View details" className="grid size-8 place-items-center rounded-md text-[var(--accent)] transition hover:bg-[var(--accent-soft)]"><SidebarSimple className="size-4" weight="duotone" /></button></td>
           </tr>; })}</tbody>
           {!visible.length && <tbody><tr><td colSpan={6} className="px-4 py-14 text-center text-sm text-slate-500">No records match the current filters.</td></tr></tbody>}
         </table>

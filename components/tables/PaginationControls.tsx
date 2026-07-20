@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronsLeft, ChevronLeft, ChevronRight, ChevronsRight } from "lucide-react";
+import { CaretDoubleLeft as ChevronsLeft, CaretDoubleRight as ChevronsRight, CaretLeft as ChevronLeft, CaretRight as ChevronRight } from "@phosphor-icons/react/ssr";
 
 type Props = { page: number; pages: number; pageSize: number; total: number; onPage: (page: number) => void; onPageSize: (size: number) => void };
 

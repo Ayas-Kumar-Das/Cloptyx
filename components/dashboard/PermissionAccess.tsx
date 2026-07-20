@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
+import { ArrowClockwise as RefreshCw, ArrowSquareOut as ExternalLink, CheckCircle as CheckCircle2, ShieldWarning as ShieldAlert } from "@phosphor-icons/react/ssr";
 import { signIn, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import type { DashboardSectionModel } from "@/lib/graph/types";

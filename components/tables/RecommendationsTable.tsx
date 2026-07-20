@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, RotateCcw } from "lucide-react";
+import { ArrowCounterClockwise as RotateCcw, Eye } from "@phosphor-icons/react/ssr";
 import { useEffect, useMemo, useState } from "react";
 import { SearchInput } from "@/components/forms/SearchInput";
 import { DetailsDrawer } from "@/components/overlays/DetailsDrawer";
