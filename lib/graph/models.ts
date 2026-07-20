@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import type { ChartDatum, ComplianceControl, ComplianceFramework, DashboardRow, DashboardSectionModel, GraphFailure } from "./types";
+import type { ChartDatum, ComplianceControl, ComplianceFramework, DashboardRow, DashboardSectionModel, FindingRecord, GraphFailure, LicenceInventoryRecord, RecommendationRecord } from "./types";
 import { getCurrentUser, getOrganizations } from "./services/organization";
 import { getGroups, getUsers } from "./services/identity";
 import { getDomains, getSubscribedSkus } from "./services/governance";
@@ -8,8 +8,9 @@ import { getConditionalAccessPolicies } from "./services/access";
 import { getDirectoryAudits } from "./services/activity";
 import { getSecureScoreControls, getSecureScores } from "./services/security";
 import { getAppRegistrations, getIntuneApplications, getServicePrincipals } from "./services/applications";
-import { normalizeSecureScoreFinding } from "@/lib/findings/normalize";
 import { extractSafeLinks, plainTextFromHtml, recommendationSummary, safeExternalUrl } from "@/lib/compliance/content";
+import { buildLicenceInventory, sumKnownLicenceUnits } from "@/lib/view-models/licences";
+import { classifyFindingSeverity } from "@/lib/view-models/security";
 
 const now = () => new Date().toISOString();
 const dateText = (value?: string) => {
@@ -22,6 +23,7 @@ const metric = (id: string, label: string, value: unknown, note?: string) => {
   return { id, label, value: safeValue, note, state: safeValue === null ? "permission" as const : "ready" as const };
 };
 const chart = (name: string, value: unknown, color?: string): ChartDatum => ({ name: name || "Unknown", value: typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0, color });
+const finiteUnit = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
 function failed(section: string, title: string, error: GraphFailure): DashboardSectionModel {
   return { section, title, description: "Live Microsoft Graph data", source: "Microsoft Graph", state: error.state, message: error.message, fetchedAt: now(), metrics: [], rows: [], charts: {} };
@@ -37,19 +39,37 @@ function dedupeRows(rows: DashboardRow[]) {
 }
 
 async function usersModel(request: NextRequest, guestsOnly = false): Promise<DashboardSectionModel> {
-  const result = await getUsers(request);
+  const [result, skuResult] = await Promise.all([getUsers(request), getSubscribedSkus(request)]);
   const section = guestsOnly ? "guest-users" : "users";
-  const title = guestsOnly ? "Guest Users" : "Users and Licenses";
+  const title = guestsOnly ? "Guest Users" : "Users";
   if (!result.ok) return failed(section, title, result.error);
-  const selected = result.data.items.filter((user) => guestsOnly ? user.userType === "Guest" : user.userType !== "Guest");
-  if (!selected.length) return empty(section, title, guestsOnly ? "External identities in Microsoft Entra ID." : "Member identities and license assignment.", result.fetchedAt);
+  const selected = result.data.items.filter((user) => guestsOnly ? user.userType === "Guest" : true);
+  if (!selected.length) return empty(section, title, guestsOnly ? "External identities in Microsoft Entra ID." : "Microsoft Entra user inventory and current licence assignment.", result.fetchedAt);
   const enabled = selected.filter((user) => user.accountEnabled !== false).length;
   const licensed = selected.filter((user) => (user.assignedLicenses?.length ?? 0) > 0).length;
+  const members = selected.filter((user) => user.userType !== "Guest").length;
+  const guests = selected.filter((user) => user.userType === "Guest").length;
+  const skuById = new Map(skuResult.ok ? skuResult.data.items.flatMap((sku) => sku.skuId ? [[sku.skuId.toLowerCase(), sku.skuPartNumber ?? sku.skuId] as const] : []) : []);
+  const users = selected.map((user) => ({
+    id: user.id,
+    displayName: user.displayName ?? "Unnamed user",
+    userPrincipalName: user.userPrincipalName ?? user.mail ?? "Unavailable",
+    userType: user.userType ?? "Unknown",
+    enabled: user.accountEnabled !== false,
+    licensed: (user.assignedLicenses?.length ?? 0) > 0,
+    assignedSkus: (user.assignedLicenses ?? []).flatMap((licence) => licence.skuId ? [skuById.get(licence.skuId.toLowerCase()) ?? licence.skuId] : []),
+    department: user.department ?? null,
+    jobTitle: user.jobTitle ?? null,
+    createdDateTime: user.createdDateTime ?? null,
+    lastSignInDateTime: null,
+    adminRole: "Unavailable" as const,
+  }));
   return {
-    section, title, description: guestsOnly ? "External identities from Microsoft Entra ID." : "Member identities and current license assignment from Microsoft Entra ID.", source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt,
-    metrics: [metric("total", "Total", selected.length), metric("enabled", "Enabled", enabled), metric("disabled", "Disabled", selected.length - enabled), metric("licensed", "Licensed", licensed), metric("unlicensed", "Unlicensed", selected.length - licensed)],
+    section, title, description: guestsOnly ? "External identities from Microsoft Entra ID." : "Microsoft Entra user inventory and current licence assignment.", source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt,
+    metrics: [metric("total", "Total users", selected.length), metric("members", "Member users", members), metric("guests", "Guest users", guests), metric("enabled", "Enabled", enabled), metric("disabled", "Disabled", selected.length - enabled), metric("licensed", "Licensed", licensed), metric("unlicensed", "Unlicensed", selected.length - licensed), metric("multiple", "Multiple licences", selected.filter((user) => (user.assignedLicenses?.length ?? 0) > 1).length)],
     rows: selected.map((user) => ({ id: user.id, primary: user.displayName ?? "Unnamed user", secondary: user.mail ?? user.userPrincipalName ?? "No email reported", status: user.accountEnabled === false ? "Disabled" : (user.assignedLicenses?.length ?? 0) > 0 ? "Licensed" : "Unlicensed", timestamp: user.createdDateTime })),
-    charts: { donut: { title: guestsOnly ? "Guest account status" : "License distribution", data: [chart("Licensed", licensed, "#2563eb"), chart("Unlicensed", selected.length - licensed, "#94a3b8")] }, bar: { title: "Account status", data: [chart("Enabled", enabled, "#059669"), chart("Disabled", selected.length - enabled, "#dc2626")] } },
+    charts: { donut: { title: guestsOnly ? "Guest account status" : "User type distribution", data: guestsOnly ? [chart("Enabled", enabled, "#059669"), chart("Disabled", selected.length - enabled, "#dc2626")] : [chart("Members", members, "#2563eb"), chart("Guests", guests, "#7c3aed")] }, bar: { title: "Account state", data: [chart("Enabled", enabled, "#059669"), chart("Disabled", selected.length - enabled, "#dc2626")] } },
+    users,
   };
 }
 
@@ -80,18 +100,37 @@ async function secureScoreModel(request: NextRequest, section = "secure-score"):
   const latest = scores[0];
   const percent = latest.maxScore ? Math.round(((latest.currentScore ?? 0) / latest.maxScore) * 100) : null;
   const profiles = profileResult.ok ? profileResult.data.items.filter((profile) => !profile.deprecated) : [];
-  const scoredNames = new Set((latest.controlScores ?? []).filter((control) => (control.score ?? 0) > 0).map((control) => control.controlName));
-  const opportunities = profiles.filter((profile) => !scoredNames.has(profile.id) && (profile.maxScore ?? 0) > 0);
+  const currentScores = new Map((latest.controlScores ?? []).map((control) => [control.controlName, finiteUnit(control.score) ?? 0]));
+  const opportunities = profiles.filter((profile) => (profile.maxScore ?? 0) > (currentScores.get(profile.id) ?? 0));
   const categoryMap = new Map<string, number>();
   opportunities.forEach((profile) => categoryMap.set(profile.category ?? "Other", (categoryMap.get(profile.category ?? "Other") ?? 0) + (profile.maxScore ?? 0)));
   const baseMetrics = [metric("current", "Current score", latest.currentScore ?? null), metric("maximum", "Maximum score", latest.maxScore ?? null), metric("percentage", "Percentage", percent === null ? null : `${percent}%`), metric("services", "Enabled services", latest.enabledServices?.length ?? null, latest.enabledServices?.join(", "))];
   if (section === "critical-findings" || section === "recommendations") {
     if (!profileResult.ok) return failed(section, section === "critical-findings" ? "Critical Findings" : "Recommendations", profileResult.error);
-    const findings = opportunities.map(normalizeSecureScoreFinding);
-    const rows = findings.map((finding) => ({ id: finding.id, primary: finding.title, secondary: finding.recommendation ?? finding.description, status: `${finding.scoreImpact ?? 0} pts`, category: finding.category }));
-    return { section, title: section === "critical-findings" ? "Critical Findings" : "Recommendations", description: section === "critical-findings" ? "Unmet Microsoft Secure Score controls, not audit events." : "Actionable Microsoft Secure Score improvement opportunities.", source: "Microsoft Graph", state: rows.length ? "ready" : "empty", message: rows.length ? undefined : "No unmet Secure Score controls were returned.", fetchedAt: scoreResult.fetchedAt, metrics: [metric("opportunities", "Improvement actions", rows.length), metric("potential", "Potential points", opportunities.reduce((sum, item) => sum + (item.maxScore ?? 0), 0)), ...baseMetrics.slice(0, 2)], rows, charts: { donut: { title: "Opportunities by category", data: [...categoryMap].map(([name, value]) => chart(name, value)) } } };
+    const findings: FindingRecord[] = opportunities.flatMap((profile) => {
+      const severity = classifyFindingSeverity(profile.maxScore ?? 0, currentScores.get(profile.id) ?? 0, profile.category ?? "", profile.threats ?? []);
+      if (!severity) return [];
+      const current = currentScores.get(profile.id) ?? 0;
+      const maximum = profile.maxScore ?? 0;
+      const remediation = recommendationSummary(profile.remediation, 500) || "Microsoft Graph did not return remediation guidance.";
+      const threats = (profile.threats ?? []).map(plainTextFromHtml).filter(Boolean);
+      return [{ id: profile.id, title: plainTextFromHtml(profile.title) || profile.id, severity, severitySource: "Cloptyx classification", category: plainTextFromHtml(profile.category) || "Uncategorized", service: plainTextFromHtml(profile.service) || "Microsoft 365", currentState: `${current} of ${maximum} Secure Score points achieved`, expectedState: remediation, evidence: `Microsoft Secure Score control profile ${profile.id}; collected ${scoreResult.fetchedAt}.`, confidence: latest.controlScores ? "High" : "Medium", scoreOpportunity: Math.max(0, maximum - current), businessImpact: threats.length ? `Related Microsoft threat areas: ${threats.join(", ")}.` : "Business impact requires administrator validation.", technicalImpact: plainTextFromHtml(profile.remediationImpact) || "Technical impact was not reported by Microsoft Graph.", recommendedAction: remediation, effort: profile.implementationCost ?? null, owner: null, dueDate: null }];
+    });
+    const recommendations: RecommendationRecord[] = opportunities.map((profile) => {
+      const current = currentScores.get(profile.id) ?? 0;
+      const opportunity = Math.max(0, (profile.maxScore ?? 0) - current);
+      const remediation = recommendationSummary(profile.remediation, 500) || "Review this Microsoft Secure Score improvement action.";
+      return { id: profile.id, title: plainTextFromHtml(profile.title) || profile.id, priority: opportunity >= 10 ? "P1" : opportunity >= 5 ? "P2" : "P3", relatedFinding: profile.id, service: plainTextFromHtml(profile.service) || "Microsoft 365", category: plainTextFromHtml(profile.category) || "Uncategorized", expectedBenefit: remediation, scoreOpportunity: opportunity, effort: profile.implementationCost ?? null, userImpact: profile.userImpact ?? null, licenceRequirement: "Not reported by Microsoft Graph", requiredRole: "Not reported by Microsoft Graph", implementationLocation: safeExternalUrl(profile.actionUrl) ?? null, validationMethod: "Refresh Microsoft Secure Score and verify that the control score changes.", rollbackConsideration: "Review the Microsoft workload policy change and restore the previous configuration if validation fails.", status: "Not started" };
+    });
+    if (section === "critical-findings") {
+      const rows = findings.map((finding) => ({ id: finding.id, primary: finding.title, secondary: finding.currentState, status: finding.severity, category: finding.category }));
+      const severityCounts = ["Critical", "High", "Significant"].map((severity) => chart(severity, findings.filter((item) => item.severity === severity).length));
+      return { section, title: "Critical Findings", description: "Highest-risk open technical conditions classified by Cloptyx from Microsoft Secure Score impact and threat context.", source: "Microsoft Graph + Cloptyx", state: rows.length ? "ready" : "empty", message: rows.length ? undefined : "No Critical, High, or Significant findings were classified from the available controls.", fetchedAt: scoreResult.fetchedAt, metrics: [metric("critical", "Critical", findings.filter((item) => item.severity === "Critical").length), metric("high", "High", findings.filter((item) => item.severity === "High").length), metric("significant", "Significant", findings.filter((item) => item.severity === "Significant").length), metric("potential", "Score opportunity", findings.reduce((sum, item) => sum + item.scoreOpportunity, 0))], rows, charts: { donut: { title: "Finding severity", data: severityCounts }, bar: { title: "Findings by domain", data: [...new Set(findings.map((item) => item.category))].map((name) => chart(name, findings.filter((item) => item.category === name).length)) } }, findings };
+    }
+    const rows = recommendations.map((item) => ({ id: item.id, primary: item.title, secondary: item.expectedBenefit, status: item.priority, category: item.service }));
+    return { section, title: "Recommendations", description: "Prioritized actions for improving Microsoft 365 security controls.", source: "Microsoft Graph + Cloptyx", state: rows.length ? "ready" : "empty", message: rows.length ? undefined : "No open Secure Score improvement actions were returned.", fetchedAt: scoreResult.fetchedAt, metrics: [metric("actions", "Open actions", recommendations.length), metric("quick", "Quick wins", recommendations.filter((item) => item.effort?.toLowerCase() === "low" && item.scoreOpportunity > 0).length), metric("p1", "P1 actions", recommendations.filter((item) => item.priority === "P1").length), metric("potential", "Potential points", recommendations.reduce((sum, item) => sum + item.scoreOpportunity, 0))], rows, charts: { bar: { title: "Recommendations by service", data: [...new Set(recommendations.map((item) => item.service))].map((name) => chart(name, recommendations.filter((item) => item.service === name).length)) }, donut: { title: "Recommendation priority", data: ["P1", "P2", "P3"].map((priority) => chart(priority, recommendations.filter((item) => item.priority === priority).length)) } }, recommendations };
   }
-  return { section, title: "Secure Score", description: "Current and historical Microsoft Secure Score data.", source: "Microsoft Graph", state: "ready", fetchedAt: scoreResult.fetchedAt, metrics: baseMetrics, rows: (latest.controlScores ?? []).map((control, index) => ({ id: `${control.controlName ?? "control"}-${index}`, primary: control.controlName ?? "Security control", secondary: control.description ?? "Microsoft Secure Score control", status: `${control.score ?? 0} pts` })), charts: { line: { title: "Score history", data: [...scores].reverse().map((score) => chart(score.createdDateTime ? new Date(score.createdDateTime).toLocaleDateString() : "Snapshot", score.maxScore ? Math.round(((score.currentScore ?? 0) / score.maxScore) * 100) : 0)) }, bar: { title: "Improvement potential by category", data: [...categoryMap].map(([name, value]) => chart(name, value)) } } };
+  return { section, title: "Secure Score", description: "Current Microsoft Secure Score and improvement potential. Historical trends appear after multiple snapshots are available.", source: "Microsoft Graph", state: "ready", fetchedAt: scoreResult.fetchedAt, metrics: baseMetrics, rows: (latest.controlScores ?? []).map((control, index) => ({ id: `${control.controlName ?? "control"}-${index}`, primary: control.controlName ?? "Security control", secondary: control.description ?? "Microsoft Secure Score control", status: typeof control.score === "number" ? `${control.score} pts` : "Score unavailable" })), charts: { line: scores.length >= 2 ? { title: "Score history", data: [...scores].reverse().flatMap((snapshot) => snapshot.createdDateTime && snapshot.maxScore ? [chart(new Date(snapshot.createdDateTime).toLocaleDateString(), Math.round(((snapshot.currentScore ?? 0) / snapshot.maxScore) * 100))] : []) } : undefined, bar: { title: "Improvement potential by category", data: [...categoryMap].map(([name, value]) => chart(name, value)) } } };
 }
 
 async function conditionalAccessModel(request: NextRequest): Promise<DashboardSectionModel> {
@@ -190,10 +229,12 @@ async function licensesModel(request: NextRequest): Promise<DashboardSectionMode
   if (!result.ok) return failed("licenses", "Licenses", result.error);
   const skus = result.data.items;
   if (!skus.length) return empty("licenses", "Licenses", "Tenant subscription and license utilization.", result.fetchedAt);
-  const enabled = skus.reduce((sum, sku) => sum + (sku.prepaidUnits?.enabled ?? 0), 0);
-  const consumed = skus.reduce((sum, sku) => sum + (sku.consumedUnits ?? 0), 0);
-  const available = Math.max(0, enabled - consumed);
-  return { section: "licenses", title: "Licenses", description: "Available and consumed Microsoft 365 subscription units by SKU.", source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt, metrics: [metric("skus", "License SKUs", skus.length), metric("enabled", "Available units", enabled), metric("consumed", "Consumed units", consumed), metric("remaining", "Unassigned units", available), metric("utilization", "Utilization", enabled ? `${Math.round((consumed / enabled) * 100)}%` : "Unavailable")], rows: skus.map((sku) => ({ id: sku.id ?? sku.skuId ?? sku.skuPartNumber ?? "unknown-sku", primary: sku.skuPartNumber ?? "Unnamed SKU", secondary: `${sku.consumedUnits ?? 0} consumed of ${sku.prepaidUnits?.enabled ?? 0} enabled`, status: (sku.prepaidUnits?.enabled ?? 0) > 0 && (sku.consumedUnits ?? 0) >= (sku.prepaidUnits?.enabled ?? 0) ? "Fully allocated" : "Available" })), charts: { bar: { title: "Consumed units by SKU", data: skus.filter((sku) => (sku.consumedUnits ?? 0) > 0).sort((a, b) => (b.consumedUnits ?? 0) - (a.consumedUnits ?? 0)).slice(0, 10).map((sku) => chart(sku.skuPartNumber ?? "Unnamed SKU", sku.consumedUnits ?? 0)) }, donut: { title: "Overall license utilization", data: [chart("Consumed", consumed, "#2563eb"), chart("Available", available, "#94a3b8")] } } };
+  const licences: LicenceInventoryRecord[] = buildLicenceInventory(skus);
+  const sumKnown = (field: "purchased" | "consumed" | "available" | "suspended" | "warning") => sumKnownLicenceUnits(licences, field);
+  const purchased = sumKnown("purchased");
+  const consumed = sumKnown("consumed");
+  const available = sumKnown("available");
+  return { section: "licenses", title: "Licence Inventory", description: "Purchased capacity, allocation state, capability status, and included service plans returned by Microsoft Graph.", source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt, metrics: [metric("skus", "Subscribed SKUs", skus.length), metric("purchased", "Purchased units", purchased), metric("consumed", "Assigned units", consumed), metric("available", "Available units", available), metric("suspended", "Suspended units", sumKnown("suspended")), metric("warning", "Warning units", sumKnown("warning")), metric("full", "Fully utilized SKUs", licences.filter((item) => item.utilization !== null && item.utilization >= 100).length), metric("under", "Under 50% utilized", licences.filter((item) => item.utilization !== null && item.utilization < 50).length)], rows: licences.map((item) => ({ id: item.id, primary: item.productName, secondary: `${item.skuPartNumber} | ${item.consumed ?? "Unavailable"} assigned of ${item.purchased ?? "Unavailable"} purchased | ${item.servicePlans.length} service plans`, status: item.capabilityStatus ?? "Status unavailable", category: item.appliesTo ?? undefined })), charts: { bar: { title: "Assigned licences by SKU", data: licences.flatMap((item) => item.consumed === null ? [] : [chart(item.productName, item.consumed)]) }, donut: purchased !== null && consumed !== null && available !== null ? { title: "Overall licence allocation", data: [chart("Assigned", consumed, "#2563eb"), chart("Available", available, "#94a3b8")] } : undefined }, licences };
 }
 
 async function groupsModel(request: NextRequest): Promise<DashboardSectionModel> {
@@ -231,28 +272,44 @@ async function tenantModel(request: NextRequest): Promise<DashboardSectionModel>
   const organization = organizationResult.data.items[0];
   if (!organization) return empty("tenant-settings", "Tenant Settings", "Microsoft 365 organization identity.", organizationResult.fetchedAt);
   const domains = domainResult.ok ? domainResult.data.items : [];
-  return { section: "tenant-settings", title: "Tenant Settings", description: "Connected Microsoft 365 tenant identity and verified domains.", source: "Microsoft Graph", state: "ready", fetchedAt: organizationResult.fetchedAt, metrics: [metric("tenant", "Tenant", organization.displayName ?? "Unnamed tenant"), metric("tenantId", "Tenant ID", organization.id), metric("domains", "Domains", domainResult.ok ? domains.length : null), metric("verified", "Verified domains", domainResult.ok ? domains.filter((domain) => domain.isVerified).length : null)], rows: [{ id: `user-${meResult.ok ? meResult.data.id : "unavailable"}`, primary: meResult.ok ? meResult.data.displayName ?? "Signed-in user" : "Signed-in user unavailable", secondary: meResult.ok ? meResult.data.mail ?? meResult.data.userPrincipalName ?? "No email" : meResult.error.message, status: "Current user" }, ...domains.map((domain) => ({ id: `domain-${domain.id}`, primary: domain.id, secondary: domain.authenticationType ?? "Managed", status: domain.isDefault ? "Default" : domain.isVerified ? "Verified" : "Unverified" }))], charts: { donut: domainResult.ok ? { title: "Domain verification", data: [chart("Verified", domains.filter((domain) => domain.isVerified).length, "#059669"), chart("Unverified", domains.filter((domain) => !domain.isVerified).length, "#d97706")] } : undefined } };
+  return { section: "tenant-settings", title: "Tenant Settings", description: "Connected Microsoft 365 tenant identity and verified domains.", source: "Microsoft Graph", state: "ready", fetchedAt: organizationResult.fetchedAt, metrics: [metric("tenant", "Tenant", organization.displayName ?? "Unnamed tenant"), metric("tenantId", "Tenant ID", organization.id), metric("tenantType", "Tenant type", organization.tenantType ?? null), metric("primaryDomain", "Primary domain", domains.find((domain) => domain.isDefault)?.id ?? organization.verifiedDomains?.find((domain) => domain.isDefault)?.name ?? null), metric("domains", "Domains", domainResult.ok ? domains.length : null), metric("verified", "Verified domains", domainResult.ok ? domains.filter((domain) => domain.isVerified).length : null)], rows: [{ id: `user-${meResult.ok ? meResult.data.id : "unavailable"}`, primary: meResult.ok ? meResult.data.displayName ?? "Signed-in user" : "Signed-in user unavailable", secondary: meResult.ok ? meResult.data.mail ?? meResult.data.userPrincipalName ?? "No email" : meResult.error.message, status: "Current user" }, ...domains.map((domain) => ({ id: `domain-${domain.id}`, primary: domain.id, secondary: domain.authenticationType ?? "Managed", status: domain.isDefault ? "Default" : domain.isVerified ? "Verified" : "Unverified" }))], charts: { donut: domainResult.ok ? { title: "Domain verification", data: [chart("Verified", domains.filter((domain) => domain.isVerified).length, "#059669"), chart("Unverified", domains.filter((domain) => !domain.isVerified).length, "#d97706")] } : undefined } };
 }
 
-async function overviewModel(request: NextRequest, executive = false): Promise<DashboardSectionModel> {
-  const [org, users, groups, devices, policies, score] = await Promise.all([
-    tenantModel(request), usersModel(request), getGroups(request), devicesModel(request, true), conditionalAccessModel(request), secureScoreModel(request),
+async function tenantOverviewModel(request: NextRequest): Promise<DashboardSectionModel> {
+  const [org, users, groups, devices, policies, score, licences, applications, audit] = await Promise.all([
+    tenantModel(request), usersModel(request), getGroups(request), devicesModel(request, true), conditionalAccessModel(request), secureScoreModel(request), licensesModel(request), applicationsModel(request), auditModel(request),
   ]);
-  if (org.state !== "ready") return { ...org, section: executive ? "executive-summary" : "overview", title: executive ? "Executive Summary" : "Overview" };
+  if (org.state !== "ready") return { ...org, section: "overview", title: "Tenant Overview" };
   const getValue = (model: DashboardSectionModel, id: string) => model.metrics.find((item) => item.id === id)?.value ?? null;
-  const title = executive ? "Executive Summary" : "Overview";
-  const rows: DashboardRow[] = executive
-    ? [
-        { id: "risk-security", primary: "Security posture", secondary: score.state === "ready" ? `Current Secure Score is ${getValue(score, "percentage")}.` : score.message ?? "Secure Score unavailable.", status: score.state === "ready" ? "Review" : "Unavailable" },
-        { id: "risk-devices", primary: "Device compliance", secondary: devices.state === "ready" ? `${getValue(devices, "noncompliant")} noncompliant devices require review.` : devices.message ?? "Device posture unavailable.", status: devices.state === "ready" ? "Review" : "Unavailable" },
-        { id: "risk-access", primary: "Access controls", secondary: policies.state === "ready" ? `${getValue(policies, "enabled")} Conditional Access policies are enabled.` : policies.message ?? "Conditional Access unavailable.", status: policies.state === "ready" ? "Review" : "Unavailable" },
-      ]
-    : [
-        { id: "tenant", primary: "Tenant identity", secondary: String(org.metrics.find((item) => item.id === "tenantId")?.value ?? "Unavailable"), status: "Live" },
-        { id: "users", primary: "Identity inventory", secondary: users.state === "ready" ? `${getValue(users, "total")} member users` : users.message ?? "Unavailable", status: users.state === "ready" ? "Live" : "Unavailable" },
-        { id: "devices", primary: "Device inventory", secondary: devices.state === "ready" ? `${getValue(devices, "managed")} Intune managed devices` : devices.message ?? "Unavailable", status: devices.state === "ready" ? "Live" : "Unavailable" },
-      ];
-  return { section: executive ? "executive-summary" : "overview", title, description: executive ? "Business-level posture based only on available live Microsoft Graph signals." : "Live Microsoft 365 tenant posture and inventory.", source: "Microsoft Graph", state: "ready", fetchedAt: org.fetchedAt, metrics: [metric("users", "Member users", users.state === "ready" ? getValue(users, "total") : null), metric("licensed", "Licensed users", users.state === "ready" ? getValue(users, "licensed") : null), metric("groups", "Groups", groups.ok ? groups.data.count : null), metric("managed", "Managed devices", devices.state === "ready" ? getValue(devices, "managed") : null), metric("compliant", "Compliant devices", devices.state === "ready" ? getValue(devices, "compliant") : null), metric("policies", "CA policies", policies.state === "ready" ? getValue(policies, "total") : null), metric("score", "Secure Score", score.state === "ready" ? getValue(score, "percentage") : null)], rows, charts: { donut: users.charts.donut, bar: devices.charts.donut ? { title: devices.charts.donut.title, data: devices.charts.donut.data } : undefined, line: score.charts.line } };
+  const rows: DashboardRow[] = [
+    { id: "tenant", primary: String(getValue(org, "tenant") ?? "Tenant unavailable"), secondary: `${getValue(org, "primaryDomain") ?? "Primary domain unavailable"} | ${getValue(org, "tenantType") ?? "Tenant type unavailable"}`, status: "Tenant identity" },
+    { id: "access", primary: "Conditional Access", secondary: policies.state === "ready" ? `${getValue(policies, "enabled")} enabled of ${getValue(policies, "total")} policies` : policies.message ?? "Unavailable", status: policies.state === "ready" ? "Available" : "Unavailable" },
+    { id: "sync", primary: "Last Microsoft Graph sync", secondary: org.fetchedAt, status: "Current collection", timestamp: org.fetchedAt },
+    ...(audit.state === "ready" ? audit.rows.slice(0, 5) : [{ id: "audit-unavailable", primary: "Recent activity unavailable", secondary: audit.message ?? "Microsoft Graph did not return directory audit events.", status: "Unavailable" }]),
+  ];
+  return { section: "overview", title: "Tenant Overview", description: "Current Microsoft 365 tenant identity, inventory, workload availability, and recent operational changes.", source: "Microsoft Graph", state: "ready", fetchedAt: org.fetchedAt, metrics: [metric("tenant", "Tenant", getValue(org, "tenant")), metric("domain", "Primary domain", getValue(org, "primaryDomain")), metric("members", "Member users", users.state === "ready" ? getValue(users, "members") : null), metric("guests", "Guest users", users.state === "ready" ? getValue(users, "guests") : null), metric("groups", "Groups", groups.ok ? groups.data.count : null), metric("applications", "Enterprise apps", applications.state === "ready" ? getValue(applications, "enterprise") : null), metric("devices", "Entra devices", devices.state === "ready" ? getValue(devices, "entra") : null), metric("managed", "Intune managed", devices.state === "ready" ? getValue(devices, "managed") : null), metric("skus", "Subscribed SKUs", licences.state === "ready" ? getValue(licences, "skus") : null), metric("score", "Microsoft Secure Score", score.state === "ready" ? getValue(score, "percentage") : null)], rows, charts: { donut: users.charts.donut, bar: { title: "Tenant inventory", data: [chart("Users", users.state === "ready" ? getValue(users, "total") : null), chart("Groups", groups.ok ? groups.data.count : null), chart("Applications", applications.state === "ready" ? getValue(applications, "enterprise") : null), chart("Entra devices", devices.state === "ready" ? getValue(devices, "entra") : null), chart("Intune devices", devices.state === "ready" ? getValue(devices, "managed") : null)].filter((item) => item.value > 0) } } };
+}
+
+async function executiveSummaryModel(request: NextRequest): Promise<DashboardSectionModel> {
+  const [score, findings, recommendations, devices, licences, access] = await Promise.all([secureScoreModel(request), secureScoreModel(request, "critical-findings"), secureScoreModel(request, "recommendations"), devicesModel(request, true), licensesModel(request), conditionalAccessModel(request)]);
+  const getNumber = (model: DashboardSectionModel, id: string) => { const value = model.metrics.find((item) => item.id === id)?.value; if (typeof value === "number") return value; if (typeof value === "string") { const parsed = Number(value.replace("%", "")); return Number.isFinite(parsed) ? parsed : null; } return null; };
+  const scorePercent = getNumber(score, "percentage");
+  const managed = getNumber(devices, "managed");
+  const compliant = getNumber(devices, "compliant");
+  const deviceCoverage = managed && compliant !== null ? Math.round((compliant / managed) * 100) : null;
+  const purchased = getNumber(licences, "purchased");
+  const assigned = getNumber(licences, "consumed");
+  const licenceUse = purchased && assigned !== null ? Math.round((assigned / purchased) * 100) : null;
+  const enabledPolicies = getNumber(access, "enabled");
+  const totalPolicies = getNumber(access, "total");
+  const accessCoverage = totalPolicies && enabledPolicies !== null ? Math.round((enabledPolicies / totalPolicies) * 100) : null;
+  const postureInputs = [scorePercent, deviceCoverage, accessCoverage].filter((value): value is number => value !== null);
+  const posture = postureInputs.length ? Math.round(postureInputs.reduce((sum, value) => sum + value, 0) / postureInputs.length) : null;
+  const rows: DashboardRow[] = [
+    ...findings.rows.slice(0, 5).map((row) => ({ ...row, secondary: `Risk: ${row.secondary}` })),
+    ...recommendations.rows.slice(0, 5).map((row) => ({ ...row, id: `action-${row.id}`, secondary: `Next action: ${row.secondary}` })),
+  ];
+  return { section: "executive-summary", title: "Executive Summary", description: "Management view of Microsoft 365 risk, readiness, improvement priorities, and data confidence.", source: "Microsoft Graph + Cloptyx", state: "ready", fetchedAt: score.fetchedAt, metrics: [metric("posture", "Cloptyx posture", posture === null ? null : `${posture}%`, "Calculated from available security, device, and access-control signals"), metric("secureScore", "Microsoft Secure Score", scorePercent === null ? null : `${scorePercent}%`), metric("risks", "Priority risks", findings.findings?.length ?? null), metric("actions", "Improvement actions", recommendations.recommendations?.length ?? null), metric("devices", "Device coverage", deviceCoverage === null ? null : `${deviceCoverage}%`), metric("licences", "Licence utilization", licenceUse === null ? null : `${licenceUse}%`), metric("confidence", "Data confidence", `${postureInputs.length} of 3 domains`)], rows, charts: { donut: findings.charts.donut, bar: recommendations.charts.bar, line: score.charts.line } };
 }
 
 async function complianceReportModel(request: NextRequest): Promise<DashboardSectionModel> {
@@ -442,8 +499,8 @@ function unsupported(section: string, title: string, message: string): Dashboard
 
 export async function loadDashboardSection(request: NextRequest, section: string): Promise<DashboardSectionModel> {
   switch (section) {
-    case "overview": return overviewModel(request);
-    case "executive-summary": return overviewModel(request, true);
+    case "overview": return tenantOverviewModel(request);
+    case "executive-summary": return executiveSummaryModel(request);
     case "recent-activity": return auditModel(request, "recent-activity", "Recent Activity");
     case "audit-logs": return auditModel(request);
     case "notifications": return auditModel(request, "notifications", "Notifications");
@@ -469,7 +526,10 @@ export async function loadDashboardSection(request: NextRequest, section: string
     case "groups": return groupsModel(request);
     case "domains": return domainsModel(request);
     case "tenant-settings": return tenantModel(request);
-    case "reports": return overviewModel(request, true);
+    case "reports": {
+      const report = await executiveSummaryModel(request);
+      return { ...report, section: "reports", title: "Reports", description: "Management reporting built from the currently available Microsoft Graph signals." };
+    }
     case "automation": return unsupported(section, "Automation", "Remediation execution is not yet implemented. Live tenant changes are never simulated or fabricated.");
     case "customer-tenants": return unsupported(section, "Customer Tenants", "Multi-tenant portfolio management is planned. No tenant totals are calculated until a validated customer-tenant data source is connected.");
     case "permission-center": return permissionCenterModel();

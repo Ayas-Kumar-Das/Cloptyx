@@ -37,6 +37,79 @@ export type DashboardRow = {
 
 export type ChartDatum = { name: string; value: number; color?: string };
 
+export type UserInventoryRecord = {
+  id: string;
+  displayName: string;
+  userPrincipalName: string;
+  userType: string;
+  enabled: boolean;
+  licensed: boolean;
+  assignedSkus: string[];
+  department: string | null;
+  jobTitle: string | null;
+  createdDateTime: string | null;
+  lastSignInDateTime: string | null;
+  adminRole: "Unavailable";
+};
+
+export type LicenceInventoryRecord = {
+  id: string;
+  productName: string;
+  skuPartNumber: string;
+  capabilityStatus: string | null;
+  appliesTo: string | null;
+  purchased: number | null;
+  consumed: number | null;
+  available: number | null;
+  suspended: number | null;
+  warning: number | null;
+  lockedOut: number | null;
+  utilization: number | null;
+  overAssigned: boolean | null;
+  trialStatus: "Unavailable";
+  trialExpiry: null;
+  servicePlans: Array<{ id: string; name: string; provisioningStatus: string | null; appliesTo: string | null }>;
+};
+
+export type FindingRecord = {
+  id: string;
+  title: string;
+  severity: "Critical" | "High" | "Significant";
+  severitySource: "Cloptyx classification";
+  category: string;
+  service: string;
+  currentState: string;
+  expectedState: string;
+  evidence: string;
+  confidence: "High" | "Medium";
+  scoreOpportunity: number;
+  businessImpact: string;
+  technicalImpact: string;
+  recommendedAction: string;
+  effort: string | null;
+  owner: null;
+  dueDate: null;
+};
+
+export type RecommendationRecord = {
+  id: string;
+  title: string;
+  priority: "P1" | "P2" | "P3";
+  relatedFinding: string;
+  service: string;
+  category: string;
+  expectedBenefit: string;
+  scoreOpportunity: number;
+  effort: string | null;
+  userImpact: string | null;
+  licenceRequirement: "Not reported by Microsoft Graph";
+  requiredRole: "Not reported by Microsoft Graph";
+  implementationLocation: string | null;
+  validationMethod: string;
+  rollbackConsideration: string;
+  status: "Not started";
+};
+
 export type ComplianceControlStatus = "passed" | "partial" | "open" | "notApplicable" | "manual" | "evidenceUnavailable" | "permissionRequired" | "licenseRequired" | "error";
 
 export type ComplianceControl = {
@@ -111,6 +184,10 @@ export type DashboardSectionModel = {
     bar?: { title: string; data: ChartDatum[] };
     line?: { title: string; data: ChartDatum[] };
   };
+  users?: UserInventoryRecord[];
+  licences?: LicenceInventoryRecord[];
+  findings?: FindingRecord[];
+  recommendations?: RecommendationRecord[];
   compliance?: {
     frameworks: ComplianceFramework[];
     technicalControls: ComplianceControl[];
