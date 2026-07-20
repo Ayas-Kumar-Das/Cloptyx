@@ -66,6 +66,14 @@ export type ComplianceFramework = {
   achievedPoints: number;
 };
 
+export type ComplianceEvidenceSource = {
+  id: string;
+  name: string;
+  state: DataState;
+  summary: string;
+  records: number | null;
+};
+
 export type DashboardSectionModel = {
   section: string;
   title: string;
@@ -83,7 +91,12 @@ export type DashboardSectionModel = {
   };
   compliance?: {
     frameworks: ComplianceFramework[];
+    technicalControls: ComplianceControl[];
     mappedControls: number;
+    scoreHistory: ChartDatum[];
+    categories: ChartDatum[];
+    services: ChartDatum[];
+    evidenceSources: ComplianceEvidenceSource[];
     sourceNote: string;
   };
 };

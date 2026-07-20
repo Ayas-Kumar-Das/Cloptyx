@@ -298,33 +298,38 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
   const latestScore = scoresResult.ok ? scoresResult.data.items[0] : undefined;
   const tenantScores = new Map((latestScore?.controlScores ?? []).map((item) => [item.controlName, item.score ?? 0]));
   const frameworkMap = new Map<string, ComplianceFramework>();
+  const technicalControls: ComplianceControl[] = [];
+  const mappedProfileIds = new Set<string>();
   if (controlsResult.ok) {
     controlsResult.data.items.filter((profile) => !profile.deprecated && (profile.maxScore ?? 0) > 0).forEach((profile) => {
       const scoreValue = Math.min(profile.maxScore ?? 0, Math.max(0, tenantScores.get(profile.id) ?? 0));
       const maxScore = profile.maxScore ?? 0;
       const controlStatus: ComplianceControl["status"] = scoreValue >= maxScore ? "passed" : scoreValue > 0 ? "partial" : "open";
+      const baseControl: ComplianceControl = {
+        id: profile.id,
+        title: profile.title ?? profile.id,
+        references: [],
+        category: profile.category ?? "Other",
+        service: profile.service ?? "Microsoft 365",
+        status: controlStatus,
+        score: scoreValue,
+        maxScore,
+        evidence: `${scoreValue} of ${maxScore} Microsoft Secure Score points achieved for ${profile.id}.`,
+        recommendation: controlStatus === "passed" ? undefined : profile.remediation,
+        actionUrl: profile.actionUrl,
+        implementationCost: profile.implementationCost,
+        userImpact: profile.userImpact,
+        threats: profile.threats ?? [],
+      };
+      technicalControls.push(baseControl);
       (profile.complianceInformation ?? []).forEach((mapping) => {
         const name = mapping.certificationName?.trim();
         if (!name) return;
         const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
         const existing = frameworkMap.get(id) ?? { id, name, score: null, controls: [], passed: 0, partial: 0, open: 0, availablePoints: 0, achievedPoints: 0 };
         const references = (mapping.certificationControls ?? []).flatMap((control) => control.name ? [{ name: control.name, url: control.url }] : []);
-        existing.controls.push({
-          id: `${id}-${profile.id}`,
-          title: profile.title ?? profile.id,
-          references,
-          category: profile.category ?? "Other",
-          service: profile.service ?? "Microsoft 365",
-          status: controlStatus,
-          score: scoreValue,
-          maxScore,
-          evidence: `${scoreValue} of ${maxScore} Microsoft Secure Score points achieved for ${profile.id}.`,
-          recommendation: controlStatus === "passed" ? undefined : profile.remediation,
-          actionUrl: profile.actionUrl,
-          implementationCost: profile.implementationCost,
-          userImpact: profile.userImpact,
-          threats: profile.threats ?? [],
-        });
+        existing.controls.push({ ...baseControl, id: `${id}-${profile.id}`, references });
+        mappedProfileIds.add(profile.id);
         existing.availablePoints += maxScore;
         existing.achievedPoints += scoreValue;
         existing[controlStatus] += 1;
@@ -336,7 +341,22 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
     const priority = (name: string) => /gdpr/i.test(name) ? 0 : /iso.?27001/i.test(name) ? 1 : /hipaa/i.test(name) ? 2 : 3;
     return priority(a.name) - priority(b.name) || a.name.localeCompare(b.name);
   });
-  const mappedControls = new Set(frameworks.flatMap((framework) => framework.controls.map((control) => control.id.split(`${framework.id}-`)[1] ?? control.id))).size;
+  const mappedControls = mappedProfileIds.size;
+  technicalControls.sort((a, b) => (b.maxScore - b.score) - (a.maxScore - a.score) || a.title.localeCompare(b.title));
+  const scoreHistory = scoresResult.ok ? [...scoresResult.data.items].reverse().flatMap((snapshot) => snapshot.maxScore && snapshot.createdDateTime ? [chart(new Date(snapshot.createdDateTime).toLocaleDateString(), Math.round(((snapshot.currentScore ?? 0) / snapshot.maxScore) * 100))] : []) : [];
+  const categoryCounts = new Map<string, number>();
+  const serviceCounts = new Map<string, number>();
+  technicalControls.forEach((control) => {
+    categoryCounts.set(control.category, (categoryCounts.get(control.category) ?? 0) + 1);
+    serviceCounts.set(control.service, (serviceCounts.get(control.service) ?? 0) + 1);
+  });
+  const evidenceSources = [
+    { id: "security", name: "Microsoft Secure Score", model: score, records: technicalControls.length, summary: score.state === "ready" ? `${technicalControls.length} technical controls available for continuous assessment.` : score.message ?? "Secure Score evidence unavailable." },
+    { id: "identity", name: "Microsoft Entra identities", model: users, records: totalUsers, summary: users.state === "ready" ? `${totalUsers ?? 0} member identities and ${licensedUsers ?? 0} license assignments evaluated.` : users.message ?? "Identity evidence unavailable." },
+    { id: "access", name: "Conditional Access", model: access, records: totalPolicies, summary: access.state === "ready" ? `${enabledPolicies ?? 0} of ${totalPolicies ?? 0} policies are enabled.` : access.message ?? "Access-control evidence unavailable." },
+    { id: "devices", name: "Microsoft Intune", model: devices, records: managedDevices, summary: devices.state === "ready" ? `${compliantDevices ?? 0} of ${managedDevices ?? 0} managed devices are compliant.` : devices.message ?? "Device evidence unavailable." },
+    { id: "audit", name: "Microsoft Entra audit", model: audit, records: numberValue(audit, "events"), summary: audit.state === "ready" ? `${numberValue(audit, "events") ?? 0} recent directory audit events loaded.` : audit.message ?? "Audit evidence unavailable." },
+  ].map(({ id, name, model, records, summary }) => ({ id, name, state: model.state, records, summary }));
 
   return {
     section: "compliance-report",
@@ -364,7 +384,12 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
     },
     compliance: {
       frameworks,
+      technicalControls,
       mappedControls,
+      scoreHistory,
+      categories: [...categoryCounts].sort((a, b) => b[1] - a[1]).map(([name, value]) => chart(name, value)),
+      services: [...serviceCounts].sort((a, b) => b[1] - a[1]).map(([name, value]) => chart(name, value)),
+      evidenceSources,
       sourceNote: "Framework mappings, control scores, remediation guidance, and action links are returned by Microsoft Graph Secure Score. Scores shown here are Cloptyx readiness calculations over those mapped technical controls; they are not certifications or Microsoft Purview Compliance Manager scores.",
     },
   };
