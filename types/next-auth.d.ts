@@ -6,6 +6,7 @@ declare module "next-auth" {
     organizationId?: string;
     authProvider?: string;
     authError?: string;
+    grantedScopes?: string[];
     user: DefaultSession["user"] & {
       id?: string;
     };
@@ -21,5 +22,6 @@ declare module "next-auth/jwt" {
     authProvider?: string;
     accessTokenExpires?: number;
     authError?: string;
+    grantedScopes?: string[];
   }
 }

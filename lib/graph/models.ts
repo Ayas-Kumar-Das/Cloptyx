@@ -11,7 +11,9 @@ import { getAppRegistrations, getIntuneApplications, getServicePrincipals } from
 import { extractSafeLinks, plainTextFromHtml, recommendationSummary, safeExternalUrl } from "@/lib/compliance/content";
 import { buildLicenceInventory, sumKnownLicenceUnits } from "@/lib/view-models/licences";
 import { classifyFindingSeverity } from "@/lib/view-models/security";
-import { calculateFrameworkReadiness } from "@/lib/view-models/frameworks";
+import { calculateEvidenceCompleteness, calculateFrameworkReadiness } from "@/lib/view-models/frameworks";
+import { getSectionBundle, permissionBundles } from "@/lib/permissions/catalog";
+import { buildCloptyxFrameworks } from "@/lib/frameworks/catalog";
 import { getMailboxUsage, getOneDriveUsage, getSharePointUsage, getTeamsUsage } from "./services/workloads";
 
 const now = () => new Date().toISOString();
@@ -28,7 +30,8 @@ const chart = (name: string, value: unknown, color?: string): ChartDatum => ({ n
 const finiteUnit = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
 function failed(section: string, title: string, error: GraphFailure): DashboardSectionModel {
-  return { section, title, description: "Live Microsoft Graph data", source: "Microsoft Graph", state: error.state, message: error.message, fetchedAt: now(), metrics: [], rows: [], charts: {} };
+  const bundle = getSectionBundle(section); const permissions = bundle.permissions.filter((permission) => permission.currentlyUsed);
+  return { section, title, description: "Live Microsoft Graph data", source: "Microsoft Graph", state: error.state, message: error.message, fetchedAt: now(), metrics: [], rows: [], charts: {}, permissionRequirement: error.state === "permission" ? { bundleId: bundle.id, bundleName: bundle.name, scopes: permissions.map((permission) => permission.name), feature: bundle.description, dataRead: permissions.map((permission) => permission.feature).join(", "), adminConsent: permissions.some((permission) => permission.adminConsent), requiredRole: [...new Set(permissions.map((permission) => permission.role))].join("; ") || "No additional role", requiredLicence: [...new Set(permissions.map((permission) => permission.licence))].join("; ") || "No additional licence" } : undefined };
 }
 
 function empty(section: string, title: string, description: string, fetchedAt: string): DashboardSectionModel {
@@ -258,10 +261,8 @@ async function domainsModel(request: NextRequest): Promise<DashboardSectionModel
 }
 
 function permissionCenterModel(): DashboardSectionModel {
-  const permissions = [
-    ["User.Read.All", "Users and guest accounts"], ["Group.Read.All", "Groups"], ["Directory.Read.All", "Tenant directory inventory"], ["Device.Read.All", "Registered devices"], ["Domain.Read.All", "Domains"], ["Application.Read.All", "Applications and credentials"], ["Policy.Read.All", "Conditional Access"], ["AuditLog.Read.All", "Audit and sign-in activity"], ["SecurityEvents.Read.All", "Microsoft Secure Score"], ["DeviceManagementManagedDevices.Read.All", "Intune devices"], ["DeviceManagementConfiguration.Read.All", "Intune policies"], ["DeviceManagementApps.Read.All", "Intune applications"],
-  ];
-  return { section: "permission-center", title: "Data Access", description: "Permissions Cloptyx requests to provide tenant-wide visibility. Actual availability is confirmed independently by each module.", source: "Cloptyx", state: "ready", fetchedAt: now(), metrics: [metric("permissions", "Configured permissions", permissions.length), metric("consent", "Consent type", "Administrator"), metric("authority", "Tenant model", "Multitenant")], rows: permissions.map(([permission, feature]) => ({ id: permission, primary: permission, secondary: feature, status: "Required" })), charts: {} };
+  const permissions = permissionBundles.flatMap((bundle) => bundle.permissions);
+  return { section: "permission-center", title: "Permissions and Data Access", description: "Delegated permission bundles used by interactive modules and the separate future boundary for scheduled assessments.", source: "Cloptyx", state: "ready", fetchedAt: now(), metrics: [metric("permissions", "Catalogued permissions", permissions.length), metric("bundles", "Permission bundles", permissionBundles.length), metric("mode", "Current mode", "Delegated interactive")], rows: [], charts: {} };
 }
 
 async function tenantModel(request: NextRequest): Promise<DashboardSectionModel> {
@@ -392,7 +393,6 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
   const frameworkMap = new Map<string, ComplianceFramework>();
   const technicalControls: ComplianceControl[] = [];
   const technicalControlIds = new Set<string>();
-  const mappedProfileIds = new Set<string>();
   if (controlsResult.ok) {
     controlsResult.data.items.filter((profile) => !profile.deprecated && (profile.maxScore ?? 0) > 0).forEach((profile) => {
       if (technicalControlIds.has(profile.id)) return;
@@ -439,10 +439,9 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
         const name = plainTextFromHtml(mapping.certificationName).trim();
         if (!name) return;
         const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-        const existing: ComplianceFramework = frameworkMap.get(id) ?? { id, name, version: "Microsoft mapping version not reported", description: "Technical readiness over explicitly mapped Secure Score controls.", source: "Microsoft Graph Secure Score control profile complianceInformation", availability: "partial", score: null, assessmentCoverage: null, controls: [], passed: 0, partial: 0, open: 0, availablePoints: 0, achievedPoints: 0 };
+        const existing: ComplianceFramework = frameworkMap.get(id) ?? { id, name, version: "Microsoft mapping version not reported", description: "Technical readiness over explicitly mapped Secure Score controls.", source: "Microsoft Graph Secure Score control profile complianceInformation", availability: "partial", score: null, assessmentCoverage: null, evidenceCompleteness: null, controls: [], passed: 0, partial: 0, open: 0, availablePoints: 0, achievedPoints: 0 };
         const references = (mapping.certificationControls ?? []).flatMap((control) => control.name ? [{ name: plainTextFromHtml(control.name), url: safeExternalUrl(control.url) }] : []);
         existing.controls.push({ ...baseControl, id: `${id}-${profile.id}`, references });
-        mappedProfileIds.add(profile.id);
         existing.availablePoints += maxScore;
         existing.achievedPoints += scoreValue;
         existing[controlStatus] += 1;
@@ -450,15 +449,19 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
       });
     });
   }
-  const frameworks = [...frameworkMap.values()].map((framework) => { const result = calculateFrameworkReadiness(framework.controls.map((control) => control.status)); return { ...framework, score: result.technicalReadiness, assessmentCoverage: result.assessmentCoverage }; }).sort((a, b) => {
+  const microsoftFrameworks = [...frameworkMap.values()].map((framework) => { const result = calculateFrameworkReadiness(framework.controls.map((control) => control.status)); return { ...framework, score: result.technicalReadiness, assessmentCoverage: result.assessmentCoverage, evidenceCompleteness: calculateEvidenceCompleteness(framework.controls) }; });
+  const cloptyxFrameworks = buildCloptyxFrameworks(technicalControls);
+  const frameworks = [...microsoftFrameworks, ...cloptyxFrameworks.filter((candidate) => !microsoftFrameworks.some((framework) => framework.name.toLowerCase() === candidate.name.toLowerCase()))].sort((a, b) => {
     const priority = (name: string) => /gdpr/i.test(name) ? 0 : /iso.?27001/i.test(name) ? 1 : /hipaa/i.test(name) ? 2 : 3;
     return priority(a.name) - priority(b.name) || a.name.localeCompare(b.name);
   });
   frameworks.forEach((framework) => {
-    framework.version = "Microsoft mapping version not reported";
-    framework.description = "Technical readiness calculated only from Microsoft Secure Score controls that include an explicit framework mapping.";
-    framework.source = "Microsoft Graph Secure Score control profile complianceInformation";
-    framework.availability = "partial";
+    if (framework.source.startsWith("Microsoft Graph")) {
+      framework.version = "Microsoft mapping version not reported";
+      framework.description = "Technical readiness calculated only from Microsoft Secure Score controls that include an explicit framework mapping.";
+      framework.source = "Microsoft Graph Secure Score control profile complianceInformation";
+      framework.availability = "partial";
+    }
     framework.controls.forEach((control) => {
       control.frameworks = [framework.name];
     });
@@ -473,7 +476,7 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
   technicalControls.forEach((control) => {
     control.frameworks = [...(frameworkNamesByControl.get(control.id) ?? [])].sort();
   });
-  const mappedControls = mappedProfileIds.size;
+  const mappedControls = frameworkNamesByControl.size;
   technicalControls.sort((a, b) => (b.maxScore - b.score) - (a.maxScore - a.score) || a.title.localeCompare(b.title));
   const scoreHistory = scoresResult.ok ? [...scoresResult.data.items].reverse().flatMap((snapshot) => snapshot.maxScore && snapshot.createdDateTime ? [chart(new Date(snapshot.createdDateTime).toLocaleDateString(), Math.round(((snapshot.currentScore ?? 0) / snapshot.maxScore) * 100))] : []) : [];
   const categoryCounts = new Map<string, number>();
@@ -522,7 +525,7 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
       categories: [...categoryCounts].sort((a, b) => b[1] - a[1]).map(([name, value]) => chart(name, value)),
       services: [...serviceCounts].sort((a, b) => b[1] - a[1]).map(([name, value]) => chart(name, value)),
       evidenceSources,
-      sourceNote: "Framework mappings, control scores, remediation guidance, and action links are returned by Microsoft Graph Secure Score. Scores shown here are Cloptyx readiness calculations over those mapped technical controls; they are not certifications or Microsoft Purview Compliance Manager scores.",
+      sourceNote: "Microsoft mappings are identified as Microsoft Graph complianceInformation. Cloptyx supporting mappings are separately labelled and cite their publisher reference. Readiness calculations cover only mapped technical controls and are not certifications or Microsoft Purview Compliance Manager scores.",
     },
   };
 }

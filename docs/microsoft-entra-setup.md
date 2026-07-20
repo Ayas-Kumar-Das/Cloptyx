@@ -1,10 +1,12 @@
 # Microsoft Entra Login Setup
 
-## Collaboration usage reports
+## Incremental consent
 
-Cloptyx requests delegated `Reports.Read.All` for Exchange, SharePoint, OneDrive, and Teams usage reports. Add it under **API permissions > Microsoft Graph > Delegated permissions**, grant tenant administrator consent, then sign out and sign in again so Microsoft can issue a token containing the new scope.
+Initial sign-in requests only `User.Read` and `Organization.Read.All`, plus standard OpenID scopes. Other read-only permission bundles are requested from the affected module or **Permissions and Data Access** page. After consent, Microsoft returns the administrator to the same Cloptyx module.
 
-The signed-in administrator must also hold a Microsoft Entra role permitted to read Microsoft 365 usage reports. Cloptyx requests no write permissions. Purview policy inventories and Exchange Online PowerShell settings remain separate integration boundaries.
+For Exchange, SharePoint, OneDrive, and Teams usage reports, approve delegated `Reports.Read.All` when Cloptyx requests the Collaboration and usage reports bundle. The signed-in administrator must separately hold a Microsoft Entra role permitted to read Microsoft 365 usage reports. A granted scope does not grant that role.
+
+Cloptyx requests no write permissions. Purview policy inventories and Exchange Online PowerShell settings remain separate integration boundaries. Scheduled assessments are not configured and must eventually use certificate-based application access, not user refresh tokens.
 
 Use this for Cloptyx local development and hosted deployments.
 

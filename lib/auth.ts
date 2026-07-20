@@ -2,6 +2,7 @@ import type { NextAuthOptions } from "next-auth";
 import AzureADProvider from "next-auth/providers/azure-ad";
 import type { JWT } from "next-auth/jwt";
 import { configureProductionAuthUrl } from "@/lib/deployment";
+import { initialLoginScopes } from "@/lib/permissions/catalog";
 
 configureProductionAuthUrl();
 
@@ -66,29 +67,7 @@ export const authOptions: NextAuthOptions = {
             tenantId: process.env.MICROSOFT_TENANT_ID ?? "organizations",
             authorization: {
               params: {
-                scope: [
-                  "openid",
-                  "profile",
-                  "email",
-                  "offline_access",
-                  "User.Read",
-                  "User.Read.All",
-                  "Organization.Read.All",
-                  "LicenseAssignment.Read.All",
-                  "Group.Read.All",
-                  "Directory.Read.All",
-                  "Device.Read.All",
-                  "Domain.Read.All",
-                  "Application.Read.All",
-                  "Sites.Read.All",
-                  "Policy.Read.All",
-                  "AuditLog.Read.All",
-                  "Reports.Read.All",
-                  "SecurityEvents.Read.All",
-                  "DeviceManagementManagedDevices.Read.All",
-                  "DeviceManagementConfiguration.Read.All",
-                  "DeviceManagementApps.Read.All",
-                ].join(" "),
+                scope: initialLoginScopes.join(" "),
               },
             },
           }),
@@ -103,6 +82,7 @@ export const authOptions: NextAuthOptions = {
         token.refreshToken = account.refresh_token;
         token.accessTokenExpires = account.expires_at ? account.expires_at * 1000 : Date.now() + 3600 * 1000;
         token.tenantId = (account.tenant_id as string | undefined) ?? tenantIdFromAccessToken(account.access_token);
+        token.grantedScopes = typeof account.scope === "string" ? account.scope.split(/\s+/).filter(Boolean) : [];
       }
 
       if (profile) {
@@ -125,6 +105,7 @@ export const authOptions: NextAuthOptions = {
       session.organizationId = token.organizationId;
       session.authProvider = token.authProvider;
       session.authError = token.authError;
+      session.grantedScopes = token.grantedScopes ?? [];
 
       if (session.user) {
         session.user.name = token.name;

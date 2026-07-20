@@ -8,6 +8,7 @@ import { DataTable } from "@/components/tables/DataTable";
 import { FindingsTable } from "@/components/tables/FindingsTable";
 import { LicenceTable } from "@/components/tables/LicenceTable";
 import { RecommendationsTable } from "@/components/tables/RecommendationsTable";
+import { MissingPermissionPanel, PermissionCenter } from "@/components/dashboard/PermissionAccess";
 import { UsersTable } from "@/components/tables/UsersTable";
 import { InteractiveBarChart } from "@/components/charts/InteractiveBarChart";
 import { ComplianceWorkspace } from "./ComplianceWorkspace";
@@ -61,6 +62,7 @@ function ExecutiveContent({ model }: { model: DashboardSectionModel }) {
 }
 
 export function SectionContent({ model }: { model: DashboardSectionModel }) {
+  if (model.state === "permission" && model.permissionRequirement) return <MissingPermissionPanel requirement={model.permissionRequirement} />;
   if (model.state !== "ready") return <StatePanel state={model.state} message={model.message} />;
   const activity = ["audit-logs", "recent-activity", "notifications"].includes(model.section);
   const security = ["secure-score", "executive-summary"].includes(model.section);
@@ -75,6 +77,7 @@ export function SectionContent({ model }: { model: DashboardSectionModel }) {
   if (model.section === "licenses") return <LicencesContent model={model} />;
   if (model.section === "critical-findings") return <FindingsContent model={model} />;
   if (model.section === "recommendations") return <RecommendationsContent model={model} />;
+  if (model.section === "permission-center") return <PermissionCenter />;
   if (model.section === "executive-summary") return <ExecutiveContent model={model} />;
   if (security) return <div className="space-y-7"><Metrics model={model} /><DashboardCharts charts={model.charts} /><Table model={model} title={model.section === "secure-score" ? "Scored controls" : model.section === "critical-findings" ? "Open control gaps" : "Priority actions"} /></div>;
   if (policy) return <div className="space-y-7"><Metrics model={model} /><DashboardCharts charts={model.charts} /><Table model={model} title="Policy inventory" /></div>;

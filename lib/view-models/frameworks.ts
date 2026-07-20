@@ -1,4 +1,4 @@
-import type { ComplianceControlStatus } from "@/lib/graph/types";
+import type { ComplianceControl, ComplianceControlStatus } from "@/lib/graph/types";
 
 export type AssessmentStatus = ComplianceControlStatus;
 
@@ -12,4 +12,10 @@ export function calculateFrameworkReadiness(statuses: AssessmentStatus[]) {
     manual: statuses.filter((status) => status === "manual").length,
     unavailable: statuses.filter((status) => ["evidenceUnavailable", "permissionRequired", "licenseRequired", "error"].includes(status)).length,
   };
+}
+
+export function calculateEvidenceCompleteness(controls: ComplianceControl[]) {
+  const requiringEvidence = controls.filter((control) => control.status !== "notApplicable");
+  const evidenced = requiringEvidence.filter((control) => control.status !== "evidenceUnavailable" && control.evidence.trim().length > 0);
+  return requiringEvidence.length ? Math.round((evidenced.length / requiringEvidence.length) * 100) : null;
 }

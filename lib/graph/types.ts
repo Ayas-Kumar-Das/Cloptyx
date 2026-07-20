@@ -155,6 +155,7 @@ export type ComplianceFramework = {
   name: string;
   score: number | null;
   assessmentCoverage: number | null;
+  evidenceCompleteness: number | null;
   controls: ComplianceControl[];
   passed: number;
   partial: number;
@@ -182,6 +183,7 @@ export type DashboardSectionModel = {
   source: "Microsoft Graph" | "Cloptyx" | "Microsoft Graph + Cloptyx";
   state: DataState;
   message?: string;
+  permissionRequirement?: { bundleId: string; bundleName: string; scopes: string[]; feature: string; dataRead: string; adminConsent: boolean; requiredRole: string; requiredLicence: string };
   fetchedAt: string;
   metrics: DashboardMetric[];
   rows: DashboardRow[];
