@@ -106,7 +106,13 @@ function CoverageView({ data }: { data: ComplianceData }) {
 }
 
 function ChartPanel({ title, description, data }: { title: string; description: string; data: Array<{ name: string; value: number }> }) {
-  return <section className="surface-panel p-5 sm:p-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p><div className="mt-5 h-80">{data.length ? <ResponsiveContainer width="100%" height="100%"><BarChart data={data.slice(0, 10)} layout="vertical" margin={{ left: 8, right: 16 }}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "var(--text-muted)" }} /><YAxis type="category" dataKey="name" width={115} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "var(--text-muted)" }} /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="value" fill="#2563eb" radius={[0, 4, 4, 0]} /></BarChart></ResponsiveContainer> : <div className="grid h-full place-items-center text-sm text-slate-500">Coverage data unavailable</div>}</div></section>;
+  const values = data.flatMap((item) => {
+    const name = typeof item?.name === "string" ? item.name.trim() : "";
+    const value = typeof item?.value === "number" ? item.value : Number(item?.value);
+    return name && Number.isFinite(value) && value > 0 ? [{ name, value }] : [];
+  }).sort((a, b) => b.value - a.value).slice(0, 10);
+  const maximum = values.length ? Math.max(...values.map((item) => item.value)) : 0;
+  return <section className="surface-panel min-w-0 p-5 sm:p-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p><div className="mt-5 h-80 min-w-0">{values.length && maximum > 0 ? <ResponsiveContainer width="100%" height="100%"><BarChart data={values} layout="vertical" margin={{ left: 8, right: 16 }}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, maximum]} allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "var(--text-muted)" }} /><YAxis type="category" dataKey="name" width={115} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: "var(--text-muted)" }} /><Tooltip contentStyle={tooltipStyle} /><Bar dataKey="value" fill="#2563eb" radius={[0, 4, 4, 0]} /></BarChart></ResponsiveContainer> : <div className="grid h-full place-items-center text-sm text-slate-500">Coverage data unavailable</div>}</div></section>;
 }
 
 const purviewCapabilities = [
