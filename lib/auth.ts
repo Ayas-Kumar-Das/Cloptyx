@@ -1,8 +1,17 @@
 import { compare } from "bcryptjs";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
+import AzureADProvider from "next-auth/providers/azure-ad";
 import { db } from "@/lib/db";
 import { clearRateLimit, rateLimit } from "@/lib/rate-limit";
+import { fullConsentScopes, consentVersion } from "@/lib/permissions/catalog";
+import { encryptSecret } from "@/lib/security/crypto";
+
+function configured(value: string | undefined) {
+  return Boolean(value && !value.startsWith("PASTE_"));
+}
+
+const microsoftConfigured = configured(process.env.MICROSOFT_CLIENT_ID) && configured(process.env.MICROSOFT_CLIENT_SECRET);
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
@@ -30,17 +39,50 @@ export const authOptions: NextAuthOptions = {
         return { id: user.id, email: user.email, name: user.name, role: user.role, organizationId: user.organizationId, tenantScope: user.tenantScope, sessionVersion: user.sessionVersion, rememberMe: credentials?.rememberMe === "true" };
       },
     }),
+    ...(microsoftConfigured ? [AzureADProvider({
+      clientId: process.env.MICROSOFT_CLIENT_ID!,
+      clientSecret: process.env.MICROSOFT_CLIENT_SECRET!,
+      tenantId: "organizations",
+      authorization: { params: { scope: fullConsentScopes.join(" ") } },
+    })] : []),
   ],
   callbacks: {
-    async jwt({ token, user }) {
+    async signIn({ user, account }) {
+      if (account?.provider !== "azure-ad") return true;
+      const email = user.email?.trim().toLowerCase();
+      if (!email || !account.access_token) return false;
+      const platformUser = await db.appUser.findUnique({ where: { email } });
+      if (!platformUser || platformUser.status !== "ACTIVE") return false;
+      const response = await fetch("https://graph.microsoft.com/v1.0/organization?$select=id,displayName,countryLetterCode,tenantType,verifiedDomains", { headers: { Authorization: `Bearer ${account.access_token}` }, cache: "no-store" });
+      const payload = await response.json() as { value?: Array<{ id: string; displayName?: string; countryLetterCode?: string; tenantType?: string; verifiedDomains?: Array<{ name: string; isDefault?: boolean }> }> };
+      const organization = payload.value?.[0];
+      if (!response.ok || !organization?.id) return false;
+      const existing = await db.tenant.findUnique({ where: { microsoftTenantId: organization.id } });
+      if (!existing && !account.refresh_token) return false;
+      const scopes = typeof account.scope === "string" ? account.scope.split(/\s+/).filter(Boolean) : [];
+      const tokenUpdate = account.refresh_token ? { encryptedRefreshToken: encryptSecret(account.refresh_token) } : {};
+      const tenant = await db.tenant.upsert({
+        where: { microsoftTenantId: organization.id },
+        update: { displayName: organization.displayName ?? organization.id, primaryDomain: organization.verifiedDomains?.find((domain) => domain.isDefault)?.name, tenantType: organization.tenantType, country: organization.countryLetterCode, lastConsentAt: new Date(), consentVersion, grantedScopes: scopes, permissionStatus: "granted", connectionStatus: "CONNECTED", ...tokenUpdate },
+        create: { organizationId: platformUser.organizationId, microsoftTenantId: organization.id, displayName: organization.displayName ?? organization.id, primaryDomain: organization.verifiedDomains?.find((domain) => domain.isDefault)?.name, tenantType: organization.tenantType, country: organization.countryLetterCode, lastConsentAt: new Date(), consentVersion, grantedScopes: scopes, permissionStatus: "granted", connectionStatus: "CONNECTED", encryptedRefreshToken: encryptSecret(account.refresh_token!) },
+      });
+      await db.consentHistory.create({ data: { tenantId: tenant.id, userId: platformUser.id, version: consentVersion, scopes, status: "granted" } });
+      return true;
+    },
+    async jwt({ token, user, account }) {
       if (user) {
-        token.userId = user.id;
-        token.role = user.role;
-        token.organizationId = user.organizationId;
-        token.tenantScope = user.tenantScope;
-        token.sessionVersion = user.sessionVersion;
-        token.rememberMe = user.rememberMe;
-        token.platformExpiresAt = Date.now() + (user.rememberMe ? 30 * 24 * 60 * 60_000 : 8 * 60 * 60_000);
+        const platformUser = account?.provider === "azure-ad" && user.email
+          ? await db.appUser.findUnique({ where: { email: user.email.toLowerCase() } })
+          : user;
+        if (platformUser) {
+          token.userId = platformUser.id;
+          token.role = platformUser.role;
+          token.organizationId = platformUser.organizationId;
+          token.tenantScope = platformUser.tenantScope;
+          token.sessionVersion = platformUser.sessionVersion;
+          token.rememberMe = account?.provider === "azure-ad" ? false : user.rememberMe;
+          token.platformExpiresAt = Date.now() + (token.rememberMe ? 30 * 24 * 60 * 60_000 : 8 * 60 * 60_000);
+        }
       }
       if (!token.userId) return token;
       if (token.platformExpiresAt && Date.now() >= token.platformExpiresAt) return { ...token, authError: "SessionExpired" };
