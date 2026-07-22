@@ -36,14 +36,14 @@ export const permissionBundles: PermissionBundle[] = [
 
 export const initialLoginScopes = ["openid", "profile", "email", "offline_access", ...permissionBundles.find((bundle) => bundle.id === "core")!.permissions.map((permission) => permission.name)];
 
-export const consentVersion = 1;
+export const consentVersion = 2;
 export const fullConsentScopes = Array.from(new Set([
   "openid", "profile", "email", "offline_access",
   ...permissionBundles.flatMap((bundle) => bundle.permissions.filter((permission) => permission.mode === "delegated").map((permission) => permission.name)),
   "Directory.Read.All", "IdentityRiskEvent.Read.All", "IdentityRiskyUser.Read.All",
   "UserAuthenticationMethod.Read.All", "Policy.Read.All", "Policy.Read.ConditionalAccess",
   "DelegatedPermissionGrant.Read.All", "Reports.Read.All", "Sites.Read.All",
-  "Team.ReadBasic.All", "Channel.ReadBasic.All", "InformationProtectionPolicy.Read.All",
+  "Team.ReadBasic.All", "Channel.ReadBasic.All", "InformationProtectionPolicy.Read",
   "RecordsManagement.Read.All", "eDiscovery.Read.All",
 ]));
 
