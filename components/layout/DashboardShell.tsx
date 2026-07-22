@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-html-link-for-pages */
 "use client";
 
 import Link from "next/link";
@@ -12,8 +13,10 @@ import { navigation, navigationItems } from "@/lib/navigation";
 import { SearchInput } from "@/components/forms/SearchInput";
 
 type Organization = { id: string; name: string; primaryDomain?: string | null; signedInUser?: { name?: string; email?: string } | null };
+type Tenant = { id: string; displayName: string; primaryDomain?: string | null; connectionStatus: string; health: string; lastSyncAt?: string | null; pinned: boolean };
 
 function Sidebar({ close }: { close?: () => void }) {
+  const { data: session } = useSession();
   const pathname = usePathname();
   const activeGroup = navigation.find((group) => group.items.some((item) => pathname === `/dashboard/${item.slug}`))?.title;
   const [openGroups, setOpenGroups] = useState<string[]>([]);
@@ -32,7 +35,7 @@ function Sidebar({ close }: { close?: () => void }) {
   }
   return <aside className="sidebar-shell flex h-full w-[284px] shrink-0 flex-col border-r shadow-[18px_0_50px_rgb(3_18_32_/_0.1)]">
     <div className="sidebar-divider flex h-[76px] shrink-0 items-center gap-3 border-b px-5"><Logo size={52} /><div><p className="sidebar-brand text-[15px] font-semibold">Cloptyx</p><p className="sidebar-muted mt-0.5 text-[11px]">Microsoft 365 control plane</p></div></div>
-    <nav aria-label="Primary navigation" className="app-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-5 pt-1">{navigation.map((group) => {
+    <nav aria-label="Primary navigation" className="app-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-5 pt-1">{navigation.filter((group) => group.title !== "Platform" || session?.user?.role !== "ANALYST").map((group) => {
       const open = openGroups.includes(group.title);
       return <div key={group.title} className="mb-1.5"><button onClick={() => toggle(group.title)} aria-expanded={open} className="sidebar-group flex h-9 w-full items-center justify-between rounded-lg px-3 text-[10px] font-semibold transition"><span>{group.title.toUpperCase()}</span>{open ? <CaretDown className="size-3.5" weight="bold" /> : <CaretRight className="size-3.5" weight="bold" />}</button>{open && <div className="mb-3 space-y-1">{group.items.map((item) => { const active = pathname === `/dashboard/${item.slug}`; return <Link key={item.slug} href={`/dashboard/${item.slug}`} onClick={close} aria-current={active ? "page" : undefined} className={`sidebar-link relative flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${active ? "is-active" : ""}`}>{active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-[var(--cyan)]" />}<item.icon className="sidebar-icon size-[18px] shrink-0" weight={active ? "duotone" : "regular"} /><span className="min-w-0 flex-1 truncate" title={item.label}>{item.label}</span>{item.availability === "planned" && <span className="sidebar-soon text-[9px] font-normal">Soon</span>}</Link>; })}</div>}</div>;
     })}</nav>
@@ -49,13 +52,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [organization, setOrganization] = useState<Organization | null>(null);
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [tenantQuery, setTenantQuery] = useState("");
   const mobileRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const tenantRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { if (status === "unauthenticated") router.replace("/"); }, [router, status]);
+  useEffect(() => { if (status === "unauthenticated") router.replace("/"); else if (session?.authError) signOut({ callbackUrl: "/" }); }, [router, session?.authError, status]);
   useEffect(() => {
     function keyHandler(event: KeyboardEvent) {
       if (event.key === "Escape") { setMobileOpen(false); setTenantOpen(false); setQuery(""); }
@@ -66,10 +71,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (status !== "authenticated") return;
     const controller = new AbortController();
-    fetch("/api/organization", { cache: "no-store", signal: controller.signal }).then(async (response) => {
+    Promise.all([fetch("/api/organization", { cache: "no-store", signal: controller.signal }), fetch("/api/tenants", { cache: "no-store", signal: controller.signal })]).then(async ([response, tenantResponse]) => {
       const payload = (await response.json()) as { data?: Organization };
+      const tenantPayload = (await tenantResponse.json()) as { data?: Tenant[] };
       if (response.ok && payload.data) setOrganization(payload.data);
       else setOrganization(null);
+      setTenants(tenantPayload.data ?? []);
     }).catch((error: unknown) => { if (!(error instanceof DOMException && error.name === "AbortError")) setOrganization(null); });
     return () => controller.abort();
   }, [status]);
@@ -128,7 +135,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <button aria-label="Open navigation" onClick={() => setMobileOpen(true)} className="grid size-10 shrink-0 place-items-center rounded-md bg-[var(--surface-muted)] transition hover:bg-[var(--surface-strong)] lg:hidden"><List className="size-5" weight="bold" /></button>
           <div className="shrink-0 lg:hidden"><Logo size={44} /></div>
           <div className="relative min-w-0 flex-1"><SearchInput value={query} onChange={setQuery} placeholder="Search or jump to a module" label="Search Cloptyx modules" className="max-w-xl dark:bg-slate-800/80" />{query && <div className="surface-raised absolute left-0 top-12 z-50 w-full max-w-xl overflow-hidden border border-slate-200 dark:border-slate-700">{results.length ? results.map((item) => <button key={item.slug} onClick={() => { setQuery(""); router.push(`/dashboard/${item.slug}`); }} className="flex w-full items-center justify-between px-4 py-3 text-left text-sm transition hover:bg-slate-50 dark:hover:bg-slate-800"><span className="font-medium">{item.label}</span><span className="text-xs text-slate-500">{item.category}</span></button>) : <p className="px-4 py-3 text-sm text-slate-500">No matching module</p>}</div>}</div>
-          <div ref={tenantRef} className="relative hidden md:block"><button onClick={() => { setTenantOpen((value) => !value); setProfileOpen(false); }} className="flex h-10 max-w-56 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium transition hover:border-[var(--border-strong)]"><span className="truncate">{organization?.name ?? "Connected tenant"}</span><CaretDown className="size-4 shrink-0 text-[var(--text-muted)]" weight="bold" /></button>{tenantOpen && <div className="surface-raised absolute right-0 top-12 w-72 border border-[var(--border)] p-4"><p className="text-sm font-semibold text-[var(--text-strong)]">{organization?.name ?? "Microsoft 365 tenant"}</p><p className="mt-1 text-xs text-[var(--text-muted)]">{organization?.primaryDomain ?? "Domain unavailable"}</p><p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">To connect another organization, sign out and choose another Microsoft account.</p></div>}</div>
+          <div ref={tenantRef} className="relative hidden md:block"><button onClick={() => { setTenantOpen((value) => !value); setProfileOpen(false); }} className="flex h-10 max-w-56 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-medium transition hover:border-[var(--border-strong)]"><span className="size-2 rounded-full bg-[var(--success)]" /><span className="truncate">{organization?.name ?? (tenants.length ? "Select tenant" : "No tenant connected")}</span><CaretDown className="size-4 shrink-0 text-[var(--text-muted)]" weight="bold" /></button>{tenantOpen && <div className="surface-raised absolute right-0 top-12 w-80 border border-[var(--border)] p-3"><SearchInput value={tenantQuery} onChange={setTenantQuery} placeholder="Search tenants" /><div className="app-scrollbar mt-3 max-h-72 space-y-1 overflow-y-auto">{tenants.filter((tenant) => `${tenant.displayName} ${tenant.primaryDomain}`.toLowerCase().includes(tenantQuery.toLowerCase())).map((tenant) => <button key={tenant.id} onClick={async () => { await fetch("/api/tenants", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tenantId: tenant.id }) }); setTenantOpen(false); window.location.reload(); }} className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition hover:bg-[var(--surface-muted)]"><span className={`size-2 rounded-full ${tenant.connectionStatus === "CONNECTED" ? "bg-[var(--success)]" : "bg-amber-500"}`} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{tenant.displayName}</span><span className="block truncate text-xs text-[var(--text-muted)]">{tenant.primaryDomain ?? "Domain unavailable"}</span></span>{tenant.pinned && <span className="text-xs text-[var(--accent)]">Pinned</span>}</button>)}</div>{session?.user?.role !== "ANALYST" && <a href="/api/microsoft/connect" className="mt-3 flex h-10 items-center justify-center rounded-md border border-[var(--border)] text-sm font-semibold text-[var(--accent)] hover:bg-[var(--surface-muted)]">Connect Microsoft tenant</a>}</div>}</div>
           <button aria-label="Notifications" onClick={() => router.push("/dashboard/notifications")} className="grid size-10 shrink-0 place-items-center rounded-md text-[var(--text-muted)] transition hover:bg-[var(--surface-strong)] hover:text-[var(--accent)]"><Bell className="size-[18px]" weight="duotone" /></button>
           <button aria-label={`Use ${resolvedTheme === "dark" ? "light" : "dark"} theme`} onClick={toggleTheme} className="grid size-10 shrink-0 place-items-center rounded-md text-[var(--text-muted)] transition hover:bg-[var(--surface-strong)] hover:text-[var(--accent)]">{resolvedTheme === "dark" ? <Sun className="size-[18px]" weight="duotone" /> : <Moon className="size-[18px]" weight="duotone" />}</button>
           <div ref={profileRef} className="relative"><button ref={profileButtonRef} aria-label="Open profile" aria-expanded={profileOpen} aria-haspopup="menu" onClick={() => { setProfileOpen((value) => !value); setTenantOpen(false); }} className="grid size-10 place-items-center rounded-md bg-[#0b3557] text-sm font-semibold text-white shadow-sm ring-1 ring-cyan-400/20 transition hover:bg-[#10466f] hover:shadow-md">{userName.charAt(0).toUpperCase()}</button>{profileOpen && <div ref={profileMenuRef} role="menu" className="surface-raised absolute right-0 top-12 w-64 overflow-hidden border border-[var(--border)]"><div className="px-4 py-4"><p className="text-sm font-semibold text-[var(--text-strong)]">{userName}</p><p className="mt-1 truncate text-xs text-[var(--text-muted)]">{userEmail}</p></div><div className="border-t border-[var(--border)] py-1"><button role="menuitem" onClick={() => { setProfileOpen(false); router.push("/dashboard/tenant-settings"); }} className="flex h-11 w-full items-center gap-3 px-4 text-sm transition hover:bg-[var(--surface-muted)]"><User className="size-4" weight="duotone" />Tenant profile</button><button role="menuitem" onClick={() => { setProfileOpen(false); router.push("/dashboard/settings"); }} className="flex h-11 w-full items-center gap-3 px-4 text-sm transition hover:bg-[var(--surface-muted)]"><Gear className="size-4" weight="duotone" />Account settings</button><button role="menuitem" onClick={async () => { setProfileOpen(false); sessionStorage.clear(); await signOut({ callbackUrl: "/" }); }} className="flex h-11 w-full items-center gap-3 px-4 text-sm text-red-600 transition hover:bg-red-50 dark:hover:bg-red-950"><SignOut className="size-4" weight="duotone" />Sign out</button></div></div>}</div>

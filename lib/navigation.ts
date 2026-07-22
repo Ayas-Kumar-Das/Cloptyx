@@ -1,4 +1,4 @@
-import { AppWindow, Archive, Article, ArrowsClockwise, Bell, Buildings, CalendarCheck, Certificate, ChartLineUp, Chats, CheckCircle, ClipboardText, Code, CreditCard, Crown, Cube, Database, Detective, DeviceMobile, DownloadSimple, Files, Fingerprint, Gauge, Gear, Globe, Handshake, HardDrive, Headset, House, IdentificationBadge, Info, Key, Laptop, Lightbulb, LockKey, LockLaminated, Mailbox, MapPin, Password, Plugs, Pulse, Robot, RocketLaunch, Scroll, Share, ShareNetwork, Shield, ShieldCheck, ShieldChevron, ShieldStar, SignIn, SlidersHorizontal, Stack, Storefront, Ticket, TreeStructure, UserCheck, UserFocus, UsersFour, UsersThree, WarningDiamond, WarningOctagon, Wrench } from "@phosphor-icons/react/ssr";
+import { AppWindow, Archive, Article, ArrowsClockwise, Bell, Buildings, CalendarCheck, Certificate, ChartLineUp, Chats, CheckCircle, ClipboardText, Code, CreditCard, Crown, Cube, Database, Detective, DeviceMobile, DownloadSimple, EnvelopeSimple, Files, Fingerprint, Gauge, Gear, Globe, Handshake, HardDrive, Headset, House, IdentificationBadge, Info, Key, Laptop, Lightbulb, LockKey, LockLaminated, Mailbox, MapPin, Password, Plugs, Pulse, Robot, RocketLaunch, Scroll, Share, ShareNetwork, Shield, ShieldCheck, ShieldChevron, ShieldStar, SignIn, SlidersHorizontal, Stack, Storefront, Ticket, TreeStructure, UserCheck, UserFocus, UsersFour, UsersThree, WarningDiamond, WarningOctagon, Wrench } from "@phosphor-icons/react/ssr";
 
 import type { Icon } from "@phosphor-icons/react/dist/lib/types";
 export type NavigationItem = { slug: string; label: string; icon: Icon; availability?: "live" | "planned" };
@@ -82,8 +82,10 @@ export const navigation: NavigationGroup[] = [
     { slug: "integrations", label: "Integrations", icon: Cube, availability: "planned" },
   ] },
   { title: "Platform", items: [
-    { slug: "customer-tenants", label: "Customer Tenants", icon: Storefront, availability: "planned" },
-    { slug: "user-access", label: "User Access", icon: UserCheck, availability: "planned" },
+    { slug: "tenant-management", label: "Tenant Management", icon: Storefront, availability: "live" },
+    { slug: "user-management", label: "User Management", icon: UserCheck, availability: "live" },
+    { slug: "invitation-history", label: "Invitation History", icon: EnvelopeSimple, availability: "live" },
+    { slug: "platform-audit", label: "Platform Audit Logs", icon: Scroll, availability: "live" },
     { slug: "cloptyx-roles", label: "Cloptyx Roles", icon: Fingerprint, availability: "planned" },
     { slug: "billing", label: "Billing", icon: CreditCard, availability: "planned" },
     { slug: "permission-center", label: "Data Access", icon: Key, availability: "live" },

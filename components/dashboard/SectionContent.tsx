@@ -14,6 +14,7 @@ import { InteractiveBarChart } from "@/components/charts/InteractiveBarChart";
 import { IntelligenceCanvas } from "@/components/charts/IntelligenceCanvas";
 import { ComplianceWorkspace } from "./ComplianceWorkspace";
 import { MetricCard } from "./MetricCard";
+import { PlatformWorkspace } from "./PlatformWorkspace";
 import { StatePanel } from "./StatePanel";
 import type { DashboardSectionModel } from "@/lib/graph/types";
 
@@ -84,6 +85,7 @@ export function SectionContent({ model }: { model: DashboardSectionModel }) {
   if (model.section === "critical-findings") return <FindingsContent model={model} />;
   if (model.section === "recommendations") return <RecommendationsContent model={model} />;
   if (model.section === "permission-center") return <PermissionCenter />;
+  if (["user-management", "tenant-management", "invitation-history", "platform-audit"].includes(model.section)) return <PlatformWorkspace section={model.section} />;
   if (model.section === "executive-summary") return <ExecutiveContent model={model} />;
   if (security) return <GenericModuleContent model={model} title={model.section === "secure-score" ? "Scored controls" : model.section === "critical-findings" ? "Open control gaps" : "Priority actions"} />;
   if (policy) return <GenericModuleContent model={model} title="Policy inventory" />;

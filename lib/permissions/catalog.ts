@@ -36,6 +36,17 @@ export const permissionBundles: PermissionBundle[] = [
 
 export const initialLoginScopes = ["openid", "profile", "email", "offline_access", ...permissionBundles.find((bundle) => bundle.id === "core")!.permissions.map((permission) => permission.name)];
 
+export const consentVersion = 1;
+export const fullConsentScopes = Array.from(new Set([
+  "openid", "profile", "email", "offline_access",
+  ...permissionBundles.flatMap((bundle) => bundle.permissions.filter((permission) => permission.mode === "delegated").map((permission) => permission.name)),
+  "Directory.Read.All", "IdentityRiskEvent.Read.All", "IdentityRiskyUser.Read.All",
+  "UserAuthenticationMethod.Read.All", "Policy.Read.All", "Policy.Read.ConditionalAccess",
+  "DelegatedPermissionGrant.Read.All", "Reports.Read.All", "Sites.Read.All",
+  "Team.ReadBasic.All", "Channel.ReadBasic.All", "InformationProtectionPolicy.Read.All",
+  "RecordsManagement.Read.All", "eDiscovery.Read.All",
+]));
+
 const sectionBundle: Record<string, PermissionBundleId> = { overview: "core", "tenant-settings": "core", users: "identity", "guest-users": "identity", groups: "identity", domains: "identity", devices: "intune", "intune-overview": "intune", "device-compliance": "intune", "device-configuration": "intune", "security-baselines": "intune", "intune-applications": "intune", applications: "applications", "service-principals": "applications", "app-registrations": "applications", "app-credentials": "applications", "secure-score": "security", "critical-findings": "security", recommendations: "security", "compliance-report": "security", "conditional-access": "security", "audit-logs": "audit", "recent-activity": "audit", notifications: "audit", exchange: "reports", sharepoint: "reports", onedrive: "reports", teams: "reports", "external-sharing": "identity" };
 
 export function getBundle(id: PermissionBundleId) { return permissionBundles.find((bundle) => bundle.id === id)!; }

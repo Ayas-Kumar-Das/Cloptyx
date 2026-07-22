@@ -7,6 +7,39 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum PlatformRole {
+  OWNER
+  SUPER_ADMIN
+  ADMIN
+  ANALYST
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum TenantScope {
+  ALL
+  SPECIFIC
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  NEEDS_ATTENTION
+  DISCONNECTED
+  DISABLED
+}
+
 model Organization {
   id        String   @id @default(cuid())
   name      String
@@ -14,147 +47,244 @@ model Organization {
   updatedAt DateTime @updatedAt
   tenants   Tenant[]
   members   AppUser[]
+  invitations Invitation[]
   scans     Scan[]
   reports   Report[]
+  auditLogs AuditLog[]
+}
+
+model AppUser {
+  id             String       @id @default(cuid())
+  organizationId String
+  email          String       @unique
+  name           String
+  passwordHash   String
+  role           PlatformRole @default(ANALYST)
+  tenantScope    TenantScope  @default(SPECIFIC)
+  status         UserStatus   @default(INVITED)
+  emailVerified  DateTime?
+  lastLoginAt    DateTime?
+  sessionVersion Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tenantAccess TenantAccess[]
+  invitationsSent Invitation[] @relation("InvitationSender")
+  passwordResets PasswordReset[]
+  auditLogs AuditLog[]
+
+  @@index([organizationId, status])
 }
 
 model Tenant {
-  id             String   @id @default(cuid())
-  organizationId String
-  tenantId       String
-  displayName    String
-  primaryDomain  String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                String           @id @default(cuid())
+  organizationId    String
+  microsoftTenantId String           @unique
+  displayName       String
+  primaryDomain     String?
+  tenantType        String?
+  region            String?
+  country           String?
+  industry          String?
+  subscription      String?
+  licenceCounts     Json?
+  logoUrl           String?
+  connectedAt       DateTime         @default(now())
+  lastSyncAt        DateTime?
+  lastConsentAt     DateTime?
+  consentVersion    Int              @default(1)
+  grantedScopes     String[]
+  permissionStatus  String           @default("granted")
+  health            String           @default("unknown")
+  connectionStatus  ConnectionStatus @default(CONNECTED)
+  syncStatus        String           @default("pending")
+  encryptedRefreshToken String
+  pinned            Boolean          @default(false)
+  disabledAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  access       TenantAccess[]
   users        TenantUser[]
   devices      Device[]
   groups       Group[]
   licenses     License[]
   domains      Domain[]
   scans        Scan[]
+  consents     ConsentHistory[]
+
+  @@index([organizationId, connectionStatus])
 }
 
-model AppUser {
-  id             String   @id @default(cuid())
+model TenantAccess {
+  userId   String
+  tenantId String
+  user     AppUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([userId, tenantId])
+}
+
+model Invitation {
+  id             String           @id @default(cuid())
   organizationId String
+  invitedById    String
   email          String
-  name           String?
-  role           String   @default("admin")
-  createdAt      DateTime @default(now())
+  name           String
+  role           PlatformRole
+  tenantScope    TenantScope
+  codeHash       String
+  status         InvitationStatus @default(PENDING)
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  tenantIds      String[]
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy     AppUser      @relation("InvitationSender", fields: [invitedById], references: [id])
 
-  @@unique([organizationId, email])
+  @@index([email, status])
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      AppUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ConsentHistory {
+  id          String   @id @default(cuid())
+  tenantId    String
+  userId      String
+  version     Int
+  scopes      String[]
+  status      String
+  createdAt   DateTime @default(now())
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+}
+
+model AuditLog {
+  id             String   @id @default(cuid())
+  organizationId String
+  actorId        String?
+  action         String
+  targetType     String
+  targetId       String?
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor          AppUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
 }
 
 model TenantUser {
-  id        String  @id @default(cuid())
-  tenantId  String
-  graphId   String?
-  upn       String
-  name      String?
-  mail      String?
-  isGuest   Boolean @default(false)
-  licensed  Boolean @default(false)
-
+  id String @id @default(cuid())
+  tenantId String
+  graphId String?
+  upn String
+  name String?
+  mail String?
+  isGuest Boolean @default(false)
+  licensed Boolean @default(false)
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 model Device {
-  id          String  @id @default(cuid())
-  tenantId    String
-  graphId     String?
-  name        String
-  os          String?
-  compliant   Boolean?
-  managedBy   String?
+  id String @id @default(cuid())
+  tenantId String
+  graphId String?
+  name String
+  os String?
+  compliant Boolean?
+  managedBy String?
   primaryUser String?
-
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 model Group {
-  id       String  @id @default(cuid())
+  id String @id @default(cuid())
   tenantId String
-  graphId  String?
-  name     String
-  type     String?
-
+  graphId String?
+  name String
+  type String?
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 model License {
-  id       String @id @default(cuid())
+  id String @id @default(cuid())
   tenantId String
-  skuName  String
-  assigned Int    @default(0)
-  enabled  Int    @default(0)
-
+  skuName String
+  assigned Int @default(0)
+  enabled Int @default(0)
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 model Domain {
-  id        String  @id @default(cuid())
-  tenantId  String
-  name      String
-  type      String?
+  id String @id @default(cuid())
+  tenantId String
+  name String
+  type String?
   isDefault Boolean @default(false)
-
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 }
 
 model Scan {
-  id             String   @id @default(cuid())
+  id String @id @default(cuid())
   organizationId String
-  tenantId       String
-  status         String   @default("queued")
-  score          Int?
-  startedAt      DateTime @default(now())
-  completedAt    DateTime?
-
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  findings        Finding[]
+  tenantId String
+  status String @default("queued")
+  score Int?
+  startedAt DateTime @default(now())
+  completedAt DateTime?
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  findings Finding[]
   recommendations Recommendation[]
 }
 
 model Finding {
-  id          String @id @default(cuid())
-  scanId      String
-  ruleId      String
-  category    String
-  severity    String
-  title       String
+  id String @id @default(cuid())
+  scanId String
+  ruleId String
+  category String
+  severity String
+  title String
   description String
-  status      String
-
+  status String
   scan Scan @relation(fields: [scanId], references: [id], onDelete: Cascade)
 }
 
 model Recommendation {
-  id                  String @id @default(cuid())
-  scanId              String
-  findingId           String?
-  severity            String
-  explanation         String
-  businessImpact      String
-  suggestedFix        String
-  graphEndpoint       String?
-  powershellCommand   String?
+  id String @id @default(cuid())
+  scanId String
+  findingId String?
+  severity String
+  explanation String
+  businessImpact String
+  suggestedFix String
+  graphEndpoint String?
+  powershellCommand String?
   estimatedImprovement Int?
-
   scan Scan @relation(fields: [scanId], references: [id], onDelete: Cascade)
 }
 
 model Report {
-  id             String   @id @default(cuid())
+  id String @id @default(cuid())
   organizationId String
-  type           String
-  status         String   @default("queued")
-  fileUrl        String?
-  createdAt      DateTime @default(now())
-
+  type String
+  status String @default("queued")
+  fileUrl String?
+  createdAt DateTime @default(now())
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 }

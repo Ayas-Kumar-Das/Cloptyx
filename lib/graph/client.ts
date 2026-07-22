@@ -1,6 +1,10 @@
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import type { GraphCollection, GraphFailure, GraphResult } from "./types";
+import { db } from "@/lib/db";
+import { canAccessTenant } from "@/lib/rbac";
+import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
+import { refreshMicrosoftToken } from "@/lib/microsoft-oauth";
 
 const GRAPH_ROOT = "https://graph.microsoft.com/v1.0";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -10,6 +14,7 @@ const MAX_PAGES = 20;
 type CacheEntry = { expiresAt: number; fetchedAt: string; value: unknown };
 const responseCache = new Map<string, CacheEntry>();
 const inFlightRequests = new Map<string, Promise<GraphResult<unknown>>>();
+const accessTokens = new Map<string, { value: string; expiresAt: number }>();
 
 function failure(status: number, code?: string, graphMessage?: string, retryAfterSeconds?: number): GraphFailure {
   if (status === 401) return { state: "unauthenticated", status, code, message: "Your Microsoft session expired. Sign in again." };
@@ -31,15 +36,24 @@ function failure(status: number, code?: string, graphMessage?: string, retryAfte
 
 async function context(request: NextRequest) {
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
-  const accessToken = typeof token?.accessToken === "string" ? token.accessToken : null;
-  const tenantId = typeof token?.tenantId === "string"
-    ? token.tenantId
-    : typeof token?.organizationId === "string"
-      ? token.organizationId
-      : typeof token?.sub === "string"
-        ? token.sub
-        : null;
-  return { accessToken, tenantId };
+  if (typeof token?.userId !== "string") return { accessToken: null, tenantId: null };
+  const user = await db.appUser.findUnique({ where: { id: token.userId }, include: { tenantAccess: true } });
+  if (!user || user.status !== "ACTIVE") return { accessToken: null, tenantId: null };
+  const requestedTenantId = request.cookies.get("cloptyx-tenant")?.value;
+  const candidates = await db.tenant.findMany({ where: { organizationId: user.organizationId, disabledAt: null }, orderBy: [{ pinned: "desc" }, { lastSyncAt: "desc" }, { connectedAt: "desc" }] });
+  const tenant = candidates.find((item) => item.id === requestedTenantId && canAccessTenant(user, item.id)) ?? candidates.find((item) => canAccessTenant(user, item.id));
+  if (!tenant) return { accessToken: null, tenantId: null };
+  const cached = accessTokens.get(tenant.id);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return { accessToken: cached.value, tenantId: tenant.microsoftTenantId };
+  try {
+    const refreshed = await refreshMicrosoftToken(decryptSecret(tenant.encryptedRefreshToken));
+    if (refreshed.refresh_token) await db.tenant.update({ where: { id: tenant.id }, data: { encryptedRefreshToken: encryptSecret(refreshed.refresh_token), connectionStatus: "CONNECTED", lastSyncAt: new Date() } });
+    accessTokens.set(tenant.id, { value: refreshed.access_token!, expiresAt: Date.now() + (refreshed.expires_in ?? 3600) * 1000 });
+    return { accessToken: refreshed.access_token!, tenantId: tenant.microsoftTenantId };
+  } catch {
+    await db.tenant.update({ where: { id: tenant.id }, data: { connectionStatus: "NEEDS_ATTENTION", permissionStatus: "expired" } });
+    return { accessToken: null, tenantId: tenant.microsoftTenantId };
+  }
 }
 
 export async function graphRequest<T>(request: NextRequest, pathOrUrl: string, options?: { cacheSeconds?: number }): Promise<GraphResult<T>> {

@@ -1,117 +1,62 @@
+import { compare } from "bcryptjs";
 import type { NextAuthOptions } from "next-auth";
-import AzureADProvider from "next-auth/providers/azure-ad";
-import type { JWT } from "next-auth/jwt";
-import { configureProductionAuthUrl } from "@/lib/deployment";
-import { initialLoginScopes } from "@/lib/permissions/catalog";
-
-configureProductionAuthUrl();
-
-function hasRealValue(value: string | undefined) {
-  return Boolean(value && !value.startsWith("PASTE_"));
-}
-
-const microsoftAuthConfigured =
-  hasRealValue(process.env.MICROSOFT_CLIENT_ID) &&
-  hasRealValue(process.env.MICROSOFT_CLIENT_SECRET);
-
-export const microsoftProviderId = "azure-ad";
-
-function tenantIdFromAccessToken(accessToken: unknown) {
-  if (typeof accessToken !== "string") return undefined;
-  try {
-    const payload = accessToken.split(".")[1];
-    if (!payload) return undefined;
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { tid?: unknown };
-    return typeof claims.tid === "string" ? claims.tid : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function refreshAccessToken(token: JWT): Promise<JWT> {
-  if (!token.refreshToken) return { ...token, authError: "RefreshTokenMissing" };
-  try {
-    const response = await fetch("https://login.microsoftonline.com/organizations/oauth2/v2.0/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: process.env.MICROSOFT_CLIENT_ID!,
-        client_secret: process.env.MICROSOFT_CLIENT_SECRET!,
-        grant_type: "refresh_token",
-        refresh_token: token.refreshToken,
-      }),
-      cache: "no-store",
-    });
-    const refreshed = (await response.json()) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string };
-    if (!response.ok || !refreshed.access_token) return { ...token, authError: refreshed.error ?? "RefreshAccessTokenError" };
-    return { ...token, accessToken: refreshed.access_token, refreshToken: refreshed.refresh_token ?? token.refreshToken, accessTokenExpires: Date.now() + (refreshed.expires_in ?? 3600) * 1000, authError: undefined };
-  } catch {
-    return { ...token, authError: "RefreshAccessTokenError" };
-  }
-}
+import CredentialsProvider from "next-auth/providers/credentials";
+import { db } from "@/lib/db";
+import { clearRateLimit, rateLimit } from "@/lib/rate-limit";
 
 export const authOptions: NextAuthOptions = {
-  session: {
-    strategy: "jwt",
-  },
-  pages: {
-    signIn: "/",
-    error: "/",
-  },
+  session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
+  jwt: { maxAge: 30 * 24 * 60 * 60 },
+  pages: { signIn: "/", error: "/" },
   providers: [
-    ...(microsoftAuthConfigured
-      ? [
-          AzureADProvider({
-            clientId: process.env.MICROSOFT_CLIENT_ID!,
-            clientSecret: process.env.MICROSOFT_CLIENT_SECRET!,
-            tenantId: process.env.MICROSOFT_TENANT_ID ?? "organizations",
-            authorization: {
-              params: {
-                scope: initialLoginScopes.join(" "),
-              },
-            },
-          }),
-        ]
-      : []),
+    CredentialsProvider({
+      name: "Cloptyx",
+      credentials: {
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
+        rememberMe: { label: "Remember me", type: "text" },
+      },
+      async authorize(credentials, request) {
+        const email = credentials?.email?.trim().toLowerCase();
+        const password = credentials?.password ?? "";
+        if (!email || !password) return null;
+        const ip = request.headers?.["x-forwarded-for"]?.split(",")[0]?.trim() ?? "unknown";
+        const key = `login:${ip}:${email}`;
+        if (!rateLimit(key).allowed) throw new Error("TooManyAttempts");
+        const user = await db.appUser.findUnique({ where: { email } });
+        if (!user || user.status !== "ACTIVE" || !(await compare(password, user.passwordHash))) return null;
+        clearRateLimit(key);
+        await db.appUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+        return { id: user.id, email: user.email, name: user.name, role: user.role, organizationId: user.organizationId, tenantScope: user.tenantScope, sessionVersion: user.sessionVersion, rememberMe: credentials?.rememberMe === "true" };
+      },
+    }),
   ],
   callbacks: {
-    async jwt({ token, account, profile, user }) {
-      if (account) {
-        token.authProvider = account.provider;
-        token.accessToken = account.access_token;
-        token.refreshToken = account.refresh_token;
-        token.accessTokenExpires = account.expires_at ? account.expires_at * 1000 : Date.now() + 3600 * 1000;
-        token.tenantId = (account.tenant_id as string | undefined) ?? tenantIdFromAccessToken(account.access_token);
-        token.grantedScopes = typeof account.scope === "string" ? account.scope.split(/\s+/).filter(Boolean) : [];
-      }
-
-      if (profile) {
-        const microsoftProfile = profile as { tid?: string };
-        token.tenantId = token.tenantId ?? microsoftProfile.tid;
-        token.organizationId = microsoftProfile.tid;
-      }
-
+    async jwt({ token, user }) {
       if (user) {
-        token.name = user.name;
-        token.email = user.email;
+        token.userId = user.id;
+        token.role = user.role;
+        token.organizationId = user.organizationId;
+        token.tenantScope = user.tenantScope;
+        token.sessionVersion = user.sessionVersion;
+        token.rememberMe = user.rememberMe;
+        token.platformExpiresAt = Date.now() + (user.rememberMe ? 30 * 24 * 60 * 60_000 : 8 * 60 * 60_000);
       }
-
-      if (token.accessToken && token.accessTokenExpires && Date.now() < token.accessTokenExpires - 60_000) return token;
-      if (token.authProvider === "azure-ad") return refreshAccessToken(token);
+      if (!token.userId) return token;
+      if (token.platformExpiresAt && Date.now() >= token.platformExpiresAt) return { ...token, authError: "SessionExpired" };
+      const current = await db.appUser.findUnique({ where: { id: token.userId }, select: { status: true, sessionVersion: true, role: true, tenantScope: true } });
+      if (!current || current.status !== "ACTIVE" || current.sessionVersion !== token.sessionVersion) token.authError = "SessionRevoked";
+      else { token.role = current.role; token.tenantScope = current.tenantScope; token.authError = undefined; }
       return token;
     },
     async session({ session, token }) {
-      session.tenantId = token.tenantId;
+      session.user.id = token.userId ?? "";
+      session.user.role = token.role ?? "ANALYST";
+      session.user.tenantScope = token.tenantScope ?? "SPECIFIC";
       session.organizationId = token.organizationId;
-      session.authProvider = token.authProvider;
+      session.authProvider = "credentials";
       session.authError = token.authError;
-      session.grantedScopes = token.grantedScopes ?? [];
-
-      if (session.user) {
-        session.user.name = token.name;
-        session.user.email = token.email;
-      }
-
+      session.rememberMe = token.rememberMe;
       return session;
     },
   },

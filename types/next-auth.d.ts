@@ -1,4 +1,5 @@
 import type { DefaultSession } from "next-auth";
+import type { PlatformRole, TenantScope } from "@prisma/client";
 
 declare module "next-auth" {
   interface Session {
@@ -7,9 +8,20 @@ declare module "next-auth" {
     authProvider?: string;
     authError?: string;
     grantedScopes?: string[];
+    rememberMe?: boolean;
     user: DefaultSession["user"] & {
-      id?: string;
+      id: string;
+      role: PlatformRole;
+      tenantScope: TenantScope;
     };
+  }
+
+  interface User {
+    role: PlatformRole;
+    organizationId: string;
+    tenantScope: TenantScope;
+    sessionVersion: number;
+    rememberMe: boolean;
   }
 }
 
@@ -23,5 +35,11 @@ declare module "next-auth/jwt" {
     accessTokenExpires?: number;
     authError?: string;
     grantedScopes?: string[];
+    userId?: string;
+    role?: PlatformRole;
+    tenantScope?: TenantScope;
+    sessionVersion?: number;
+    rememberMe?: boolean;
+    platformExpiresAt?: number;
   }
 }
