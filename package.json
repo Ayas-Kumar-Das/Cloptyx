@@ -9,10 +9,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "db:generate": "prisma generate",
-    "db:push": "prisma db push",
-    "db:migrate": "prisma migrate deploy",
-    "db:seed": "node prisma/seed.mjs",
+    "db:generate": "dotenv -e .env.local -- prisma generate",
+    "db:push": "dotenv -e .env.local -- prisma db push",
+    "db:migrate": "dotenv -e .env.local -- prisma migrate deploy",
+    "db:seed": "dotenv -e .env.local -- node prisma/seed.mjs",
     "test": "node --test lib/compliance/*.test.mjs lib/view-models/*.test.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
@@ -42,6 +42,7 @@
   },
   "devDependencies": {
     "@types/nodemailer": "^8.0.1",
+    "dotenv-cli": "^11.0.0",
     "eslint": "^9.17.0",
     "eslint-config-next": "^15.1.2",
     "prisma": "^6.19.0"
