@@ -13,7 +13,7 @@
     "db:push": "dotenv -e .env.local -- prisma db push",
     "db:migrate": "dotenv -e .env.local -- prisma migrate deploy",
     "db:seed": "dotenv -e .env.local -- node prisma/seed.mjs",
-    "test": "node --test lib/compliance/*.test.mjs lib/permissions/*.test.mjs lib/view-models/*.test.mjs",
+    "test": "node --test lib/compliance/*.test.mjs lib/identity/*.test.mjs lib/permissions/*.test.mjs lib/view-models/*.test.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
