@@ -42,7 +42,7 @@ export const authOptions: NextAuthOptions = {
     ...(microsoftConfigured ? [AzureADProvider({
       clientId: process.env.MICROSOFT_CLIENT_ID!,
       clientSecret: process.env.MICROSOFT_CLIENT_SECRET!,
-      tenantId: "organizations",
+      tenantId: process.env.MICROSOFT_TENANT_ID ?? "organizations",
       authorization: { params: { scope: fullConsentScopes.join(" ") } },
     })] : []),
   ],
