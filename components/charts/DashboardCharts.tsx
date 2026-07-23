@@ -5,7 +5,7 @@ import { ChartBar } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 import type { ChartDatum, DashboardSectionModel } from "@/lib/graph/types";
 
-const colors = ["#087eea", "#10b8cb", "#16a36a", "#d89b14", "#dc3f59", "#7657d6"];
+const colors = ["#0a4174", "#49769f", "#4e8ea2", "#6ea2b3", "#7bbde8"];
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 function numeric(value: unknown) {
@@ -66,7 +66,7 @@ function HorizontalBars({ title, data }: { title: string; data: ChartDatum[] }) 
   const values = clean(data).filter((item) => item.value > 0).sort((a, b) => b.value - a.value).slice(0, 10);
   if (!values.length) return <EmptyChart title={title} />;
   const height = Math.max(240, values.length * 38);
-  return <Frame title={title} description="Sorted by highest reported value"><div className="mt-5 min-w-0" style={{ height }} role="img" aria-label={`${title}. ${values.map((item) => `${item.name}: ${item.value}`).join(", ")}`}><ResponsiveContainer width="100%" height="100%"><BarChart data={values} layout="vertical" margin={{ left: 4, right: 20, top: 4, bottom: 4 }}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "var(--text-muted)" }} /><YAxis type="category" dataKey="name" width={118} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "var(--text-muted)" }} tickFormatter={(value: string) => value.length > 18 ? `${value.slice(0, 16)}...` : value} /><Tooltip formatter={(value) => formatValue(value)} contentStyle={tooltipStyle} cursor={{ fill: "rgb(8 126 234 / 0.07)" }} /><Bar dataKey="value" fill="#087eea" radius={[0, 4, 4, 0]} isAnimationActive animationDuration={450} /></BarChart></ResponsiveContainer></div></Frame>;
+  return <Frame title={title} description="Sorted by highest reported value"><div className="mt-5 min-w-0" style={{ height }} role="img" aria-label={`${title}. ${values.map((item) => `${item.name}: ${item.value}`).join(", ")}`}><ResponsiveContainer width="100%" height="100%"><BarChart data={values} layout="vertical" margin={{ left: 4, right: 20, top: 4, bottom: 4 }}><CartesianGrid stroke="var(--border)" strokeDasharray="3 3" horizontal={false} /><XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "var(--text-muted)" }} /><YAxis type="category" dataKey="name" width={118} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: "var(--text-muted)" }} tickFormatter={(value: string) => value.length > 18 ? `${value.slice(0, 16)}...` : value} /><Tooltip formatter={(value) => formatValue(value)} contentStyle={tooltipStyle} cursor={{ fill: "rgb(78 142 162 / 0.10)" }} /><Bar dataKey="value" fill="#0a4174" radius={[0, 4, 4, 0]} isAnimationActive animationDuration={450} /></BarChart></ResponsiveContainer></div></Frame>;
 }
 
 function TimeSeries({ title, data }: { title: string; data: ChartDatum[] }) {
