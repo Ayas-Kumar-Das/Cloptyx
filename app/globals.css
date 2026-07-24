@@ -3,16 +3,16 @@
 @tailwind utilities;
 
 @font-face {
-  font-family: "Agale";
-  src: url("/fonts/agale-demo.otf") format("opentype");
+  font-family: "Raginy";
+  src: url("/fonts/raginy.otf") format("opentype");
   font-display: swap;
   font-style: normal;
   font-weight: 400;
 }
 
 @font-face {
-  font-family: "Acthirey";
-  src: url("/fonts/acthirey-demo.ttf") format("truetype");
+  font-family: "Intrade";
+  src: url("/fonts/intrade-demo-regular.ttf") format("truetype");
   font-display: swap;
   font-style: normal;
   font-weight: 400;
@@ -164,7 +164,19 @@ button:active:not(:disabled) { transform: translateY(1px); }
 
 .sidebar-shell { background: var(--sidebar-bg); color: var(--sidebar-text); border-color: var(--sidebar-border); transition: background-color 300ms ease, color 300ms ease, border-color 300ms ease; }
 .sidebar-divider { border-color: var(--sidebar-border); }
-.sidebar-brand { color: var(--text-strong); }
+.sidebar-brand {
+  color: var(--text-strong);
+  font-family: "Raginy", var(--font-geist-sans), ui-sans-serif, sans-serif;
+  font-weight: 400;
+  line-height: 1;
+}
+.sidebar-brand-tagline {
+  max-width: 176px;
+  color: var(--sidebar-muted);
+  font-family: "Intrade", var(--font-geist-sans), ui-sans-serif, sans-serif;
+  font-size: 9px;
+  line-height: 1.2;
+}
 .sidebar-muted, .sidebar-group { color: var(--sidebar-muted); }
 .sidebar-group:hover { background: var(--sidebar-hover); color: var(--sidebar-text); }
 .sidebar-link { color: var(--sidebar-text); }
@@ -229,64 +241,55 @@ button:active:not(:disabled) { transform: translateY(1px); }
   padding: clamp(40px, 6vw, 104px);
 }
 .auth-brand-lockup {
-  display: grid;
-  justify-items: start;
-  width: min(100%, 720px);
-  transform: translateY(-3vh);
+  display: flex;
+  width: min(100%, 780px);
+  align-items: center;
+  transform: translateY(-2vh);
+}
+.auth-brand-mark {
+  position: relative;
+  width: clamp(190px, 18vw, 270px);
+  height: clamp(190px, 18vw, 270px);
+  flex: 0 0 auto;
+  overflow: hidden;
 }
 .auth-brand-logo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   display: block;
-  width: clamp(330px, 38vw, 640px);
+  width: 225%;
+  max-width: none;
   height: auto;
-  margin-left: clamp(-180px, -12vw, -120px);
+  transform: translate(-50%, -50%);
   object-fit: contain;
 }
+.auth-brand-copy {
+  min-width: 0;
+  margin-left: clamp(-18px, -1vw, -8px);
+}
 .auth-brand-name {
-  margin: clamp(-64px, -4vw, -38px) 0 0;
+  margin: 0;
   color: #f4faff;
-  font-family: "Agale", var(--font-geist-sans), ui-sans-serif, sans-serif;
-  font-size: clamp(2.75rem, 4.8vw, 5.5rem);
+  font-family: "Raginy", var(--font-geist-sans), ui-sans-serif, sans-serif;
+  font-size: clamp(3rem, 5vw, 5.75rem);
   font-weight: 400;
-  line-height: 1;
+  line-height: 0.92;
   letter-spacing: 0;
   text-shadow: 0 8px 32px rgb(0 29 57 / 0.34);
 }
 .auth-tagline {
-  width: min(100%, 620px);
-  margin: clamp(16px, 2.2vh, 24px) 0 0;
+  width: min(100%, 360px);
+  min-height: 2em;
+  margin: clamp(10px, 1.4vh, 16px) 0 0;
   color: rgb(189 216 233 / 0.92);
-  font-family: "Acthirey", var(--font-geist-sans), ui-sans-serif, sans-serif;
-  font-size: clamp(1.3rem, 2.15vw, 2.35rem);
+  font-family: "Intrade", var(--font-geist-sans), ui-sans-serif, sans-serif;
+  font-size: clamp(0.9rem, 1.25vw, 1.25rem);
   font-weight: 400;
-  line-height: 1.16;
+  line-height: 1.2;
   letter-spacing: 0;
 }
-.typewriter-shell,
-.typewriter-stage {
-  width: 100%;
-}
-.typewriter-stage {
-  display: flex;
-  min-height: 1.25em;
-  align-items: center;
-}
-.typewriter-line {
-  display: flex;
-  align-items: center;
-  gap: 0.12em;
-  white-space: nowrap;
-}
-.typewriter-copy {
-  display: inline-block;
-  min-width: 0.5em;
-}
-.typewriter-cursor {
-  display: inline-block;
-  width: 2px;
-  height: 0.9em;
-  border-radius: 999px;
-  background: currentColor;
-}
+.auth-tagline-word { white-space: nowrap; }
 .auth-panel-area {
   display: grid;
   place-items: center;
@@ -309,6 +312,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
     0 32px 88px rgb(0 12 25 / 0.40);
   backdrop-filter: blur(38px) saturate(160%) contrast(1.05);
   -webkit-backdrop-filter: blur(38px) saturate(160%) contrast(1.05);
+  font-family: "Intrade", var(--font-geist-sans), ui-sans-serif, sans-serif;
 }
 .auth-glass-panel::before {
   position: absolute;
@@ -545,9 +549,9 @@ button:active:not(:disabled) { transform: translateY(1px); }
   .auth-layout { grid-template-columns: minmax(260px, 0.75fr) minmax(400px, 1.25fr); }
   .auth-brand-panel { padding: 40px; }
   .auth-brand-lockup { transform: translateY(-2vh); }
-  .auth-brand-logo { width: clamp(285px, 40vw, 410px); margin-left: clamp(-54px, -6vw, -32px); }
-  .auth-brand-name { font-size: clamp(2.35rem, 6vw, 4rem); }
-  .auth-tagline { font-size: clamp(1.2rem, 3vw, 1.8rem); }
+  .auth-brand-mark { width: clamp(150px, 20vw, 205px); height: clamp(150px, 20vw, 205px); }
+  .auth-brand-name { font-size: clamp(2.4rem, 5vw, 4rem); }
+  .auth-tagline { font-size: clamp(0.78rem, 1.6vw, 1rem); }
   .auth-panel-area { padding: 28px; }
 }
 
@@ -561,26 +565,19 @@ button:active:not(:disabled) { transform: translateY(1px); }
     padding: 14px 20px 4px;
   }
   .auth-brand-lockup {
-    grid-template-columns: auto 1fr;
-    grid-template-rows: auto auto;
     align-items: center;
-    column-gap: 10px;
     transform: none;
   }
-  .auth-brand-logo {
-    grid-row: 1 / 3;
-    width: clamp(132px, 37vw, 172px);
-    margin: 0 0 0 -22px;
-  }
+  .auth-brand-mark { width: 74px; height: 74px; }
+  .auth-brand-copy { margin-left: 2px; }
   .auth-brand-name {
-    align-self: end;
     margin: 0;
-    font-size: clamp(1.8rem, 9vw, 2.5rem);
+    font-size: clamp(1.75rem, 8vw, 2.35rem);
   }
   .auth-tagline {
-    align-self: start;
-    margin: 5px 0 0;
-    font-size: clamp(0.72rem, 3.5vw, 0.92rem);
+    min-height: 1.5em;
+    margin: 2px 0 0;
+    font-size: clamp(0.6rem, 2.8vw, 0.74rem);
     line-height: 1.2;
   }
   .auth-panel-area {
@@ -615,7 +612,5 @@ button:active:not(:disabled) { transform: translateY(1px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .auth-media-video { display: none; }
-  .typewriter-line { opacity: 1 !important; }
-  .typewriter-cursor { display: none; }
   .auth-particle-field { display: none; }
 }

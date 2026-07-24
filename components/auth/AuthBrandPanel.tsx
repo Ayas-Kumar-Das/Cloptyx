@@ -1,38 +1,39 @@
 import Image from "next/image";
-import TypewriterTitle from "@/components/kokonutui/type-writer";
 import { KineticText } from "@/components/ui/kinetic-text";
+import { WordRotate } from "@/components/ui/word-rotate";
 
-const taglines = [
-  { text: "Manage Smarter.", deleteAfter: true, pauseAfter: 1200 },
-  { text: "Secure Better.", deleteAfter: true, pauseAfter: 1200 },
-  { text: "Grow Faster.", deleteAfter: true, pauseAfter: 1200 },
-];
+const taglines = ["Manage Smarter.", "Secure Better.", "Grow Faster."];
 
 export function AuthBrandPanel() {
   return (
     <section className="auth-brand-panel" aria-label="Cloptyx">
       <div className="auth-brand-lockup">
-        <Image
-          src="/cloptyx-logo.svg"
-          alt="Cloptyx"
-          width={1056}
-          height={576}
-          className="auth-brand-logo"
-          priority
-          unoptimized
-        />
-        <KineticText text="Cloptyx" as="h1" className="auth-brand-name" />
-        <div className="auth-tagline" aria-label="Manage Smarter. Secure Better. Grow Faster.">
-          <TypewriterTitle
-            sequences={taglines}
-            typingSpeed={72}
-            deleteSpeed={38}
-            startDelay={350}
-            loopDelay={500}
-            pauseBeforeDelete={1200}
-            naturalVariance
-            autoLoop
+        <div className="auth-brand-mark">
+          <Image
+            src="/cloptyx-logo.svg"
+            alt=""
+            width={1056}
+            height={576}
+            className="auth-brand-logo"
+            priority
+            unoptimized
           />
+        </div>
+        <div className="auth-brand-copy">
+          <KineticText text="Cloptyx" as="h1" className="auth-brand-name" />
+          <div className="auth-tagline" aria-label="Manage Smarter. Secure Better. Grow Faster.">
+            <WordRotate
+              words={taglines}
+              duration={2400}
+              className="auth-tagline-word"
+              motionProps={{
+                initial: { opacity: 0, y: -8, filter: "blur(4px)" },
+                animate: { opacity: 1, y: 0, filter: "blur(0px)" },
+                exit: { opacity: 0, y: 8, filter: "blur(4px)" },
+                transition: { duration: 0.32, ease: "easeOut" },
+              }}
+            />
+          </div>
         </div>
       </div>
     </section>
