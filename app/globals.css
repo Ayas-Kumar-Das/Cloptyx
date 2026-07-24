@@ -3,19 +3,19 @@
 @tailwind utilities;
 
 @font-face {
-  font-family: "Raginy";
-  src: url("/fonts/raginy.otf") format("opentype");
+  font-family: "Pavelt";
+  src: url("/fonts/pavelt.otf") format("opentype");
   font-display: swap;
   font-style: normal;
   font-weight: 400;
 }
 
 @font-face {
-  font-family: "Intrade";
-  src: url("/fonts/intrade-demo-regular.ttf") format("truetype");
+  font-family: "Lora";
+  src: url("/fonts/lora-variable.ttf") format("truetype");
   font-display: swap;
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 700;
 }
 
 :root {
@@ -166,15 +166,15 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .sidebar-divider { border-color: var(--sidebar-border); }
 .sidebar-brand {
   color: var(--text-strong);
-  font-family: "Raginy", var(--font-geist-sans), ui-sans-serif, sans-serif;
+  font-family: "Pavelt", var(--font-geist-sans), ui-sans-serif, sans-serif;
   font-weight: 400;
   line-height: 1;
 }
 .sidebar-brand-tagline {
   max-width: 176px;
   color: var(--sidebar-muted);
-  font-family: "Intrade", var(--font-geist-sans), ui-sans-serif, sans-serif;
-  font-size: 9px;
+  font-family: "Lora", Georgia, serif;
+  font-size: 11.25px;
   line-height: 1.2;
 }
 .sidebar-muted, .sidebar-group { color: var(--sidebar-muted); }
@@ -270,8 +270,10 @@ button:active:not(:disabled) { transform: translateY(1px); }
 }
 .auth-brand-name {
   margin: 0;
+  width: max-content;
+  flex-wrap: nowrap;
   color: #f4faff;
-  font-family: "Raginy", var(--font-geist-sans), ui-sans-serif, sans-serif;
+  font-family: "Pavelt", var(--font-geist-sans), ui-sans-serif, sans-serif;
   font-size: clamp(3rem, 5vw, 5.75rem);
   font-weight: 400;
   line-height: 0.92;
@@ -283,8 +285,8 @@ button:active:not(:disabled) { transform: translateY(1px); }
   min-height: 2em;
   margin: clamp(10px, 1.4vh, 16px) 0 0;
   color: rgb(189 216 233 / 0.92);
-  font-family: "Intrade", var(--font-geist-sans), ui-sans-serif, sans-serif;
-  font-size: clamp(0.9rem, 1.25vw, 1.25rem);
+  font-family: "Lora", Georgia, serif;
+  font-size: clamp(1.125rem, 1.5625vw, 1.5625rem);
   font-weight: 400;
   line-height: 1.2;
   letter-spacing: 0;
@@ -294,8 +296,11 @@ button:active:not(:disabled) { transform: translateY(1px); }
   display: grid;
   place-items: center;
   padding: clamp(24px, 4vw, 72px);
+  perspective: 1200px;
 }
 .auth-glass-panel {
+  --glass-x: 50%;
+  --glass-y: 18%;
   position: relative;
   width: min(100%, 510px);
   padding: clamp(28px, 4vh, 44px) clamp(24px, 3.4vw, 42px);
@@ -303,16 +308,19 @@ button:active:not(:disabled) { transform: translateY(1px); }
   border: 1px solid rgb(189 216 233 / 0.40);
   border-radius: 10px;
   background:
-    linear-gradient(145deg, rgb(73 118 159 / 0.18), rgb(0 29 57 / 0.30)),
-    rgb(0 29 57 / 0.72);
+    linear-gradient(145deg, rgb(73 118 159 / 0.08), rgb(0 29 57 / 0.11)),
+    rgb(0 29 57 / 0.15);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.32),
     inset 1px 0 0 rgb(189 216 233 / 0.16),
     inset 0 -1px 0 rgb(0 29 57 / 0.30),
-    0 32px 88px rgb(0 12 25 / 0.40);
-  backdrop-filter: blur(38px) saturate(160%) contrast(1.05);
-  -webkit-backdrop-filter: blur(38px) saturate(160%) contrast(1.05);
-  font-family: "Intrade", var(--font-geist-sans), ui-sans-serif, sans-serif;
+    0 32px 88px rgb(0 12 25 / 0.30);
+  backdrop-filter: blur(24px) saturate(145%) contrast(1.04);
+  -webkit-backdrop-filter: blur(24px) saturate(145%) contrast(1.04);
+  font-family: "Lora", Georgia, serif;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: border-color 260ms ease, box-shadow 260ms ease, background-color 260ms ease;
 }
 .auth-glass-panel::before {
   position: absolute;
@@ -321,8 +329,10 @@ button:active:not(:disabled) { transform: translateY(1px); }
   content: "";
   pointer-events: none;
   background:
-    radial-gradient(circle at 22% 0%, rgb(255 255 255 / 0.20), transparent 48%),
-    linear-gradient(180deg, rgb(189 216 233 / 0.08), transparent);
+    radial-gradient(circle at var(--glass-x) var(--glass-y), rgb(255 255 255 / 0.23), transparent 42%),
+    linear-gradient(180deg, rgb(189 216 233 / 0.06), transparent);
+  opacity: 0.62;
+  transition: opacity 260ms ease;
 }
 .auth-glass-panel::after {
   position: absolute;
@@ -332,6 +342,15 @@ button:active:not(:disabled) { transform: translateY(1px); }
   border: 1px solid rgb(255 255 255 / 0.08);
   border-radius: 9px;
 }
+.auth-glass-panel:hover {
+  border-color: rgb(189 216 233 / 0.56);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.38),
+    inset 1px 0 0 rgb(189 216 233 / 0.20),
+    inset 0 -1px 0 rgb(0 29 57 / 0.24),
+    0 42px 110px rgb(0 12 25 / 0.40);
+}
+.auth-glass-panel:hover::before { opacity: 1; }
 .auth-glass-panel header h2 {
   margin: 0;
   color: #f6fbff;
@@ -551,7 +570,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
   .auth-brand-lockup { transform: translateY(-2vh); }
   .auth-brand-mark { width: clamp(150px, 20vw, 205px); height: clamp(150px, 20vw, 205px); }
   .auth-brand-name { font-size: clamp(2.4rem, 5vw, 4rem); }
-  .auth-tagline { font-size: clamp(0.78rem, 1.6vw, 1rem); }
+  .auth-tagline { font-size: clamp(0.975rem, 2vw, 1.25rem); }
   .auth-panel-area { padding: 28px; }
 }
 
@@ -577,7 +596,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
   .auth-tagline {
     min-height: 1.5em;
     margin: 2px 0 0;
-    font-size: clamp(0.6rem, 2.8vw, 0.74rem);
+    font-size: clamp(0.75rem, 3.5vw, 0.925rem);
     line-height: 1.2;
   }
   .auth-panel-area {
@@ -613,4 +632,5 @@ button:active:not(:disabled) { transform: translateY(1px); }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .auth-media-video { display: none; }
   .auth-particle-field { display: none; }
+  .auth-glass-panel { transform: none !important; }
 }

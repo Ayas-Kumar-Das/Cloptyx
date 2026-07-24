@@ -38,11 +38,11 @@ export function WordRotate({
   }, [words, duration, prefersReducedMotion])
 
   return (
-    <div className="overflow-hidden py-1" aria-hidden="true">
+    <div className="grid min-h-[1.25em] overflow-hidden" aria-hidden="true">
       <AnimatePresence mode="wait">
         <motion.span
           key={words[index]}
-          className={cn("block", className)}
+          className={cn("col-start-1 row-start-1 block", className)}
           {...motionProps}
         >
           {words[index]}
