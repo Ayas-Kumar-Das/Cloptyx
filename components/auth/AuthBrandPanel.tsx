@@ -1,8 +1,12 @@
 import Image from "next/image";
+import TypewriterTitle from "@/components/kokonutui/type-writer";
+import { KineticText } from "@/components/ui/kinetic-text";
 
-function ShimmerBrandName() {
-  return <p className="auth-brand-name">Cloptyx</p>;
-}
+const taglines = [
+  { text: "Manage Smarter.", deleteAfter: true, pauseAfter: 1200 },
+  { text: "Secure Better.", deleteAfter: true, pauseAfter: 1200 },
+  { text: "Grow Faster.", deleteAfter: true, pauseAfter: 1200 },
+];
 
 export function AuthBrandPanel() {
   return (
@@ -17,12 +21,19 @@ export function AuthBrandPanel() {
           priority
           unoptimized
         />
-        <ShimmerBrandName />
-        <h1 className="auth-tagline">
-          <span>Manage Smarter.</span>
-          <span>Secure Better.</span>
-          <span>Grow Faster.</span>
-        </h1>
+        <KineticText text="Cloptyx" as="h1" className="auth-brand-name" />
+        <div className="auth-tagline" aria-label="Manage Smarter. Secure Better. Grow Faster.">
+          <TypewriterTitle
+            sequences={taglines}
+            typingSpeed={72}
+            deleteSpeed={38}
+            startDelay={350}
+            loopDelay={500}
+            pauseBeforeDelete={1200}
+            naturalVariance
+            autoLoop
+          />
+        </div>
       </div>
     </section>
   );

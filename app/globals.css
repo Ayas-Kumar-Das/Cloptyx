@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Agale";
+  src: url("/fonts/agale-demo.otf") format("opentype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Acthirey";
+  src: url("/fonts/acthirey-demo.ttf") format("truetype");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}
+
 :root {
   color-scheme: light;
   --brand-navy: #001d39;
@@ -228,27 +244,48 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .auth-brand-name {
   margin: clamp(-64px, -4vw, -38px) 0 0;
   color: #f4faff;
+  font-family: "Agale", var(--font-geist-sans), ui-sans-serif, sans-serif;
   font-size: clamp(2.75rem, 4.8vw, 5.5rem);
-  font-weight: 850;
-  line-height: 0.95;
-  letter-spacing: -0.035em;
-  background-image: linear-gradient(105deg, #bdd8e9 16%, #f5fbff 43%, #ffffff 50%, #7bbde8 58%, #bdd8e9 84%);
-  background-size: 320% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: auth-shimmer 16s linear infinite;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  text-shadow: 0 8px 32px rgb(0 29 57 / 0.34);
 }
 .auth-tagline {
-  display: grid;
-  gap: 0.2em;
+  width: min(100%, 620px);
   margin: clamp(16px, 2.2vh, 24px) 0 0;
   color: rgb(189 216 233 / 0.92);
-  font-family: "Manrope", var(--font-geist-sans), ui-sans-serif, sans-serif;
+  font-family: "Acthirey", var(--font-geist-sans), ui-sans-serif, sans-serif;
   font-size: clamp(1.3rem, 2.15vw, 2.35rem);
   font-weight: 400;
   line-height: 1.16;
   letter-spacing: 0;
+}
+.typewriter-shell,
+.typewriter-stage {
+  width: 100%;
+}
+.typewriter-stage {
+  display: flex;
+  min-height: 1.25em;
+  align-items: center;
+}
+.typewriter-line {
+  display: flex;
+  align-items: center;
+  gap: 0.12em;
+  white-space: nowrap;
+}
+.typewriter-copy {
+  display: inline-block;
+  min-width: 0.5em;
+}
+.typewriter-cursor {
+  display: inline-block;
+  width: 2px;
+  height: 0.9em;
+  border-radius: 999px;
+  background: currentColor;
 }
 .auth-panel-area {
   display: grid;
@@ -541,10 +578,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
     font-size: clamp(1.8rem, 9vw, 2.5rem);
   }
   .auth-tagline {
-    display: flex;
-    flex-wrap: wrap;
     align-self: start;
-    gap: 0 0.35em;
     margin: 5px 0 0;
     font-size: clamp(0.72rem, 3.5vw, 0.92rem);
     line-height: 1.2;
@@ -572,7 +606,6 @@ button:active:not(:disabled) { transform: translateY(1px); }
 
 @keyframes content-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes loading-fade { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: scale(1); } }
-@keyframes auth-shimmer { from { background-position: 140% 0; } to { background-position: -140% 0; } }
 @keyframes auth-particle {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(.5); }
   22% { opacity: .9; }
@@ -582,6 +615,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .auth-media-video { display: none; }
-  .auth-brand-name { background-position: 50% 0; }
+  .typewriter-line { opacity: 1 !important; }
+  .typewriter-cursor { display: none; }
   .auth-particle-field { display: none; }
 }

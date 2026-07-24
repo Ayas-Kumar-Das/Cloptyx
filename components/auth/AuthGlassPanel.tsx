@@ -25,7 +25,7 @@ export function AuthGlassPanel(props: AuthGlassPanelProps) {
     <section className="auth-panel-area" aria-label="Sign in">
       <div className="auth-glass-panel">
         <header>
-          <h2>Welcome</h2>
+          <h2>Welcome!</h2>
           <p>Sign in to your Cloptyx workspace.</p>
         </header>
         <CredentialsForm
