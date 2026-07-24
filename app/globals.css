@@ -283,7 +283,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .auth-tagline {
   width: min(100%, 360px);
   min-height: 2em;
-  margin: clamp(10px, 1.4vh, 16px) 0 0;
+  margin: clamp(10px, 1.4vh, 16px) 0 0 0;
   color: rgb(189 216 233 / 0.92);
   font-family: "Lora", Georgia, serif;
   font-size: clamp(1.125rem, 1.5625vw, 1.5625rem);
@@ -291,7 +291,10 @@ button:active:not(:disabled) { transform: translateY(1px); }
   line-height: 1.2;
   letter-spacing: 0;
 }
-.auth-tagline-word { white-space: nowrap; }
+.auth-tagline-word {
+  margin-left: 0;
+  white-space: pre;
+}
 .auth-panel-area {
   display: grid;
   place-items: center;
@@ -299,8 +302,6 @@ button:active:not(:disabled) { transform: translateY(1px); }
   perspective: 1200px;
 }
 .auth-glass-panel {
-  --glass-x: 50%;
-  --glass-y: 18%;
   position: relative;
   width: min(100%, 510px);
   padding: clamp(28px, 4vh, 44px) clamp(24px, 3.4vw, 42px);
@@ -308,8 +309,8 @@ button:active:not(:disabled) { transform: translateY(1px); }
   border: 1px solid rgb(189 216 233 / 0.40);
   border-radius: 10px;
   background:
-    linear-gradient(145deg, rgb(73 118 159 / 0.08), rgb(0 29 57 / 0.11)),
-    rgb(0 29 57 / 0.15);
+    linear-gradient(145deg, rgb(73 118 159 / 0.05), rgb(0 29 57 / 0.08)),
+    rgb(0 29 57 / 0.12);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.32),
     inset 1px 0 0 rgb(189 216 233 / 0.16),
@@ -323,16 +324,7 @@ button:active:not(:disabled) { transform: translateY(1px); }
   transition: border-color 260ms ease, box-shadow 260ms ease, background-color 260ms ease;
 }
 .auth-glass-panel::before {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 38%;
-  content: "";
-  pointer-events: none;
-  background:
-    radial-gradient(circle at var(--glass-x) var(--glass-y), rgb(255 255 255 / 0.23), transparent 42%),
-    linear-gradient(180deg, rgb(189 216 233 / 0.06), transparent);
-  opacity: 0.62;
-  transition: opacity 260ms ease;
+  content: none;
 }
 .auth-glass-panel::after {
   position: absolute;
@@ -350,7 +342,6 @@ button:active:not(:disabled) { transform: translateY(1px); }
     inset 0 -1px 0 rgb(0 29 57 / 0.24),
     0 42px 110px rgb(0 12 25 / 0.40);
 }
-.auth-glass-panel:hover::before { opacity: 1; }
 .auth-glass-panel header h2 {
   margin: 0;
   color: #f6fbff;
@@ -467,15 +458,18 @@ button:active:not(:disabled) { transform: translateY(1px); }
   margin-top: 3px;
   overflow: hidden;
   border: 1px solid rgb(123 189 232 / 0.58);
-  background: linear-gradient(180deg, #4e8ea2 0%, #0a4174 100%);
+  background:
+    linear-gradient(180deg, rgb(10 65 116 / 0.78) 0%, rgb(0 29 57 / 0.72) 100%);
   color: #ffffff;
-  box-shadow: 0 14px 32px rgb(0 29 57 / 0.36), inset 0 1px 0 rgb(255 255 255 / 0.28);
+  box-shadow: 0 14px 32px rgb(0 18 36 / 0.34), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
   transition: filter 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 .auth-primary-button:hover:not(:disabled) {
-  filter: brightness(1.08) saturate(1.05);
+  filter: brightness(1.12) saturate(1.06);
   transform: translateY(-2px);
-  box-shadow: 0 18px 40px rgb(0 29 57 / 0.44), inset 0 1px 0 rgb(255 255 255 / 0.32);
+  box-shadow: 0 18px 40px rgb(0 18 36 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.22);
 }
 .auth-primary-button:active:not(:disabled) { transform: translateY(0); }
 .auth-primary-button:focus-visible { outline-color: #7bbde8; box-shadow: 0 0 0 4px rgb(123 189 232 / 0.22), 0 14px 32px rgb(0 29 57 / 0.36); }

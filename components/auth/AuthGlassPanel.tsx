@@ -32,8 +32,6 @@ export function AuthGlassPanel(props: AuthGlassPanelProps) {
   const resetPointer = useCallback(() => {
     rotateXValue.set(0);
     rotateYValue.set(0);
-    panelRef.current?.style.setProperty("--glass-x", "50%");
-    panelRef.current?.style.setProperty("--glass-y", "18%");
   }, [rotateXValue, rotateYValue]);
 
   useEffect(() => {
@@ -54,8 +52,6 @@ export function AuthGlassPanel(props: AuthGlassPanelProps) {
       const y = (event.clientY - bounds.top) / bounds.height;
       rotateXValue.set((0.5 - y) * 4);
       rotateYValue.set((x - 0.5) * 4);
-      panelRef.current.style.setProperty("--glass-x", `${x * 100}%`);
-      panelRef.current.style.setProperty("--glass-y", `${y * 100}%`);
     }
 
     window.addEventListener("pointermove", trackPointer, { passive: true });

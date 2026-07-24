@@ -2,7 +2,11 @@ import Image from "next/image";
 import { KineticText } from "@/components/ui/kinetic-text";
 import { WordRotate } from "@/components/ui/word-rotate";
 
-const taglines = ["Manage Smarter.", "Secure Better.", "Grow Faster."];
+const taglines = [
+  "M a n a g e   S m a r t e r .",
+  "S e c u r e   B e t t e r .",
+  "G r o w   F a s t e r .",
+];
 
 export function AuthBrandPanel() {
   return (
