@@ -1,11 +1,25 @@
 "use client";
 
 import { ChartBar } from "@phosphor-icons/react/ssr";
+import { LagoonBarChart } from "./LagoonCharts";
 import type { ChartDatum } from "@/lib/graph/types";
 
-export function InteractiveBarChart({ title, description, data, selected, onSelect, suffix = "" }: { title: string; description: string; data: ChartDatum[]; selected?: string | null; onSelect?: (name: string) => void; suffix?: string }) {
+export function InteractiveBarChart({
+  title,
+  description,
+  data,
+  selected,
+  onSelect,
+  suffix = "",
+}: {
+  title: string;
+  description: string;
+  data: ChartDatum[];
+  selected?: string | null;
+  onSelect?: (name: string) => void;
+  suffix?: string;
+}) {
   const values = data.filter((item) => item.name.trim() && Number.isFinite(item.value) && item.value >= 0).sort((a, b) => b.value - a.value).slice(0, 12);
-  const maximum = values.length ? Math.max(...values.map((item) => item.value)) : 0;
-  if (!values.length || maximum <= 0) return <section className="surface-panel p-5"><h2 className="text-sm font-semibold text-[var(--text-strong)]">{title}</h2><div className="mt-5 flex items-center gap-3 rounded-md bg-[var(--surface-muted)] p-4 text-sm text-[var(--text-muted)]"><ChartBar className="size-5" weight="duotone" />No records are available for this visualization.</div></section>;
-  return <section className="surface-panel min-w-0 overflow-hidden"><header className="border-b border-[var(--border)] px-5 py-4 sm:px-6"><p className="font-mono text-[10px] font-semibold text-[var(--accent)]">INTERACTIVE BREAKDOWN</p><h2 className="mt-1 text-sm font-semibold text-[var(--text-strong)]">{title}</h2><p className="mt-1 text-xs text-[var(--text-muted)]">{description}</p></header><div className="space-y-3 p-5 sm:p-6" role="list" aria-label={title}>{values.map((item) => <button key={item.name} type="button" onClick={() => onSelect?.(item.name)} disabled={!onSelect} title={`${item.name}: ${item.value}${suffix}`} className={`grid w-full grid-cols-[minmax(90px,0.42fr)_minmax(100px,1fr)_54px] items-center gap-3 rounded-md p-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${onSelect ? "hover:bg-[var(--accent-soft)]" : "cursor-default"} ${selected === item.name ? "bg-[var(--accent-soft)]" : ""}`}><span className="truncate text-xs font-medium" title={item.name}>{item.name}</span><span className="h-2.5 overflow-hidden rounded-sm bg-[var(--surface-strong)]"><span className="block h-full rounded-sm bg-[var(--accent)] transition-[width] duration-500" style={{ width: `${Math.max(3, (item.value / maximum) * 100)}%` }} /></span><span className="metric-value text-right text-xs font-semibold">{item.value}{suffix}</span></button>)}</div></section>;
+  if (!values.length) return <section className="surface-panel p-6"><h2 className="text-base font-semibold text-[var(--text-strong)]">{title}</h2><div className="mt-5 flex items-center gap-3 bg-[var(--surface-muted)] p-4 text-sm text-[var(--text-muted)]"><ChartBar className="size-5" weight="duotone" />No records are available for this visualization.</div></section>;
+  return <section data-bento-card className="visual-panel chart-panel min-w-0 overflow-hidden"><header className="chart-panel-header"><div><p className="chart-eyebrow">INTERACTIVE BREAKDOWN</p><h2>{title}</h2><p>{description}</p></div><span><ChartBar className="size-5" weight="duotone" /></span></header><div className="chart-stage"><LagoonBarChart data={values} /></div>{onSelect && <div className="chart-filter-strip">{values.slice(0, 6).map((item) => <button key={item.name} type="button" onClick={() => onSelect(item.name)} className={selected === item.name ? "is-selected" : ""} title={`${item.name}: ${item.value}${suffix}`}>{item.name}<strong>{item.value}{suffix}</strong></button>)}</div>}</section>;
 }

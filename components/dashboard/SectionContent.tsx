@@ -16,6 +16,7 @@ import { ComplianceWorkspace } from "./ComplianceWorkspace";
 import { MetricCard } from "./MetricCard";
 import { PlatformWorkspace } from "./PlatformWorkspace";
 import { StatePanel } from "./StatePanel";
+import { MagicBento } from "./MagicBento";
 import type { DashboardSectionModel } from "@/lib/graph/types";
 
 const DashboardCharts = dynamic(() => import("@/components/charts/DashboardCharts").then((module) => module.DashboardCharts), {
@@ -24,7 +25,7 @@ const DashboardCharts = dynamic(() => import("@/components/charts/DashboardChart
 });
 
 function Metrics({ model }: { model: DashboardSectionModel }) {
-  return <section aria-label="Summary metrics" className="grid grid-flow-dense gap-3 sm:grid-cols-2 xl:grid-cols-4">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</section>;
+  return <MagicBento className="grid grid-flow-dense gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Summary metrics">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</MagicBento>;
 }
 
 function Table({ model, title, initialStatus = "all" }: { model: DashboardSectionModel; title: string; initialStatus?: string }) {
