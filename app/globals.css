@@ -564,6 +564,42 @@ button:active:not(:disabled) { transform: translateY(1px); }
   font-size: 0.6875rem;
   text-align: center;
 }
+.auth-invitation-note-primary { margin: 14px 0 2px; }
+.invite-scene { background: #001d39; }
+.invite-grid-pattern {
+  z-index: 0;
+  color: #4e8ea2;
+  opacity: 0.72;
+  mask-image: radial-gradient(ellipse at center, black 24%, rgb(0 0 0 / 0.76) 62%, transparent 94%);
+}
+.invite-auth-panel {
+  width: min(100%, 570px);
+  max-height: none;
+  overflow: visible;
+  font-family: "Lora", Georgia, serif;
+  transform: none !important;
+}
+.invite-auth-panel:hover {
+  border-color: rgb(189 216 233 / 0.40);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.32),
+    inset 1px 0 0 rgb(189 216 233 / 0.16),
+    inset 0 -1px 0 rgb(0 29 57 / 0.30),
+    0 32px 88px rgb(0 12 25 / 0.30);
+}
+.invite-brand-name {
+  margin: 0;
+  font-family: "Pavelt", var(--font-geist-sans), ui-sans-serif, sans-serif;
+  font-weight: 400;
+  line-height: 1;
+}
+.invite-auth-panel label,
+.invite-auth-panel input,
+.invite-auth-panel button,
+.invite-auth-panel p { font-family: "Lora", Georgia, serif; }
+.invite-auth-panel .invite-brand-name {
+  font-family: "Pavelt", var(--font-geist-sans), ui-sans-serif, sans-serif;
+}
 .auth-grid {
   background-image: linear-gradient(rgb(65 142 198 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(65 142 198 / 0.07) 1px, transparent 1px);
   background-size: 48px 48px;

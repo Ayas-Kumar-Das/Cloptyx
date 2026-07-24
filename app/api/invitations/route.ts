@@ -7,7 +7,6 @@ import { hashToken, secureCode } from "@/lib/security/crypto";
 import { invitationEmail, sendEmail } from "@/lib/email";
 import { writeAudit } from "@/lib/audit";
 import { isSameOrigin } from "@/lib/security/request";
-import { displayNameFromEmail } from "@/lib/identity/display-name";
 
 export async function GET() {
   const user = await currentUser();
@@ -26,9 +25,9 @@ export async function POST(request: NextRequest) {
   const exists = await db.appUser.findUnique({ where: { email: parsed.data.email } });
   if (exists) return Response.json({ error: "An account already exists for this email" }, { status: 409 });
   const code = secureCode();
-  const name = displayNameFromEmail(parsed.data.email);
-  const invitation = await db.invitation.create({ data: { ...parsed.data, name, organizationId: user.organizationId, invitedById: user.id, codeHash: hashToken(`${parsed.data.email}:${code}`) } });
-  const mail = await sendEmail(invitation.email, "Welcome to Cloptyx", invitationEmail(invitation.name, code, invitation.expiresAt));
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const invitation = await db.invitation.create({ data: { ...parsed.data, expiresAt, organizationId: user.organizationId, invitedById: user.id, codeHash: hashToken(`${parsed.data.email}:${code}`) } });
+  const mail = await sendEmail(invitation.email, `${invitation.name.split(/\s+/)[0]}, you are invited to Cloptyx`, invitationEmail(invitation.id, invitation.name, code, invitation.expiresAt));
   await writeAudit(request, { organizationId: user.organizationId, actorId: user.id, action: "invitation.created", targetType: "invitation", targetId: invitation.id, metadata: { email: invitation.email, role: invitation.role } });
   return Response.json({ data: { id: invitation.id, delivered: mail.delivered, ...(mail.preview ? { developmentCode: code } : {}) } }, { status: 201 });
 }

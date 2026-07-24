@@ -92,13 +92,13 @@ export function AuthGlassPanel(props: AuthGlassPanelProps) {
           onTogglePassword={props.onTogglePassword}
           onSubmit={props.onCredentialsSubmit}
         />
-        <div className="auth-divider"><span>or</span></div>
+        <p className="auth-invitation-note auth-invitation-note-primary">Accounts are created by invitation only.</p>
+        <div className="auth-divider"><span>or connect as a tenant</span></div>
         <MicrosoftTenantButton
           loading={props.loadingMethod === "microsoft"}
           onClick={props.onMicrosoftClick}
         />
         <AuthErrorState message={props.message} />
-        <p className="auth-invitation-note">Accounts are created by invitation only.</p>
       </motion.div>
     </section>
   );

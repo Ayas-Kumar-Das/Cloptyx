@@ -7,7 +7,9 @@ function transporter() {
 }
 
 function shell(title: string, body: string) {
-  return `<!doctype html><html><body style="margin:0;background:#edf4f8;font-family:Arial,sans-serif;color:#001d39"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:40px 16px"><table role="presentation" width="560" style="max-width:100%;background:#fff;border:1px solid #bdd8e9;border-radius:8px"><tr><td style="padding:32px"><div style="color:#0a4174;font-size:22px;font-weight:700">Cloptyx</div><h1 style="font-size:24px;margin:28px 0 16px">${title}</h1>${body}<p style="margin-top:32px;color:#49769f;font-size:12px">Cloptyx Microsoft 365 control plane</p></td></tr></table></td></tr></table></body></html>`;
+  const baseUrl = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  const logoUrl = `${baseUrl}/cloptyx-logo.png`;
+  return `<!doctype html><html><body style="margin:0;background:#bdd8e9;font-family:Arial,sans-serif;color:#001d39"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:40px 16px"><table role="presentation" width="600" style="max-width:100%;background:#ffffff;border:1px solid #7bbde8;border-radius:12px;box-shadow:0 18px 48px rgba(0,29,57,.12)"><tr><td style="padding:36px"><table role="presentation" cellspacing="0" cellpadding="0"><tr><td style="padding-right:12px"><img src="${escapeHtml(logoUrl)}" width="48" height="48" alt="Cloptyx" style="display:block;width:48px;height:48px;object-fit:contain"></td><td style="color:#0a4174;font-size:23px;font-weight:700">Cloptyx</td></tr></table><h1 style="font-size:27px;line-height:1.2;margin:30px 0 18px;color:#001d39">${title}</h1>${body}</td></tr></table></td></tr></table></body></html>`;
 }
 
 function escapeHtml(value: string) {
@@ -24,10 +26,24 @@ export async function sendEmail(to: string, subject: string, html: string) {
   return { delivered: true, preview: false };
 }
 
-export function invitationEmail(name: string, code: string, expiresAt: Date) {
-  const url = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/invite`;
-  const firstName = escapeHtml(name.split(" ")[0] || "there");
-  return shell("Welcome to Cloptyx", `<p>Hello ${firstName},</p><p>You have been invited to join Cloptyx.</p><p style="font-size:13px;color:#49769f;margin-top:24px">Invitation code</p><p style="font-size:32px;letter-spacing:8px;font-weight:700;margin:6px 0">${escapeHtml(code)}</p><p>This invitation expires ${escapeHtml(expiresAt.toUTCString())}.</p><p style="margin-top:28px"><a href="${escapeHtml(url)}" style="display:inline-block;background:#0a4174;color:#fff;text-decoration:none;padding:13px 20px;border-radius:6px;font-weight:700">Accept invitation</a></p>`);
+function invitationExpiry(expiresAt: Date) {
+  const parts = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(expiresAt);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("day")} ${value("month")} ${value("year")} &bull; ${value("hour")}.${value("minute")} ${value("dayPeriod").toUpperCase()} IST`;
+}
+
+export function invitationEmail(invitationId: string, name: string, code: string, expiresAt: Date) {
+  const url = `${process.env.NEXTAUTH_URL ?? "http://localhost:3000"}/invite?invitation=${encodeURIComponent(invitationId)}&code=${encodeURIComponent(code)}`;
+  const firstName = escapeHtml(name.trim().split(/\s+/)[0] || "there");
+  return shell(`Welcome ${firstName}`, `<p style="font-size:16px;margin:0 0 14px">Hello ${firstName},</p><p style="font-size:15px;line-height:1.65;margin:0;color:#0a4174">You&apos;ve been invited to join your organisation&apos;s secure Cloptyx workspace. Use the invitation below to activate your account.</p><p style="font-size:17px;font-weight:700;color:#0a4174;margin:28px 0 10px">Invitation code</p><div style="display:inline-block;min-width:250px;padding:18px 24px;border:1px solid #7bbde8;border-radius:10px;background:#bdd8e9;color:#001d39;font-size:36px;line-height:1;font-weight:700;letter-spacing:10px;text-align:center">${escapeHtml(code)}</div><p style="margin:20px 0 0;color:#49769f;font-size:14px">&#9200; Valid until ${invitationExpiry(expiresAt)}</p><div style="margin-top:22px;padding:14px 16px;border-radius:8px;background:#edf4f8;color:#49769f;font-size:13px;line-height:1.55">&#128274; This invitation is unique to you. Never share your invitation link or activation code with anyone.</div><p style="margin-top:28px"><a href="${escapeHtml(url)}" style="display:inline-block;background:#0a4174;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:7px;font-weight:700">Join Workspace</a></p><div style="margin-top:34px;padding-top:20px;border-top:1px solid #bdd8e9;color:#49769f;font-size:13px;line-height:1.6">Need help?<br><a href="mailto:cloptyx@gmail.com" style="color:#0a4174;text-decoration:none;font-weight:700">cloptyx@gmail.com</a></div>`);
 }
 
 export function resetEmail(name: string, token: string) {
