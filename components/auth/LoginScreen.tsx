@@ -3,8 +3,8 @@
 import { signIn } from "next-auth/react";
 import { type FormEvent, useEffect, useState } from "react";
 import { AuthBackgroundVideo } from "@/components/auth/AuthBackgroundVideo";
-import { AuthBrandPanel } from "@/components/auth/AuthBrandPanel";
 import { AuthGlassPanel } from "@/components/auth/AuthGlassPanel";
+import { AuthRobotScene } from "@/components/auth/AuthRobotScene";
 
 type LoadingMethod = "credentials" | "microsoft" | null;
 
@@ -72,7 +72,7 @@ export function LoginScreen() {
     <main className="auth-scene">
       <AuthBackgroundVideo />
       <div className="auth-layout">
-        <AuthBrandPanel />
+        <AuthRobotScene />
         <AuthGlassPanel
           email={email}
           password={password}
