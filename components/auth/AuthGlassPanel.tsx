@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import type { FormEvent } from "react";
 import { AuthErrorState } from "@/components/auth/AuthErrorState";
 import { CredentialsForm } from "@/components/auth/CredentialsForm";
@@ -25,18 +24,9 @@ export function AuthGlassPanel(props: AuthGlassPanelProps) {
   return (
     <section className="auth-panel-area" aria-label="Sign in">
       <div className="auth-glass-panel">
-        <Image
-          src="/cloptyx-logo.svg"
-          alt="Cloptyx"
-          width={1056}
-          height={576}
-          className="auth-panel-logo"
-          priority
-          unoptimized
-        />
-        <header className="auth-panel-brand">
-          <h1>Cloptyx</h1>
-          <p>Sign in to your workspace</p>
+        <header>
+          <h2>Welcome</h2>
+          <p>Sign in to your Cloptyx workspace.</p>
         </header>
         <CredentialsForm
           email={props.email}
@@ -57,7 +47,6 @@ export function AuthGlassPanel(props: AuthGlassPanelProps) {
         />
         <AuthErrorState message={props.message} />
         <p className="auth-invitation-note">Accounts are created by invitation only.</p>
-        <p className="auth-panel-tagline">Manage Smarter. Secure Better. Grow Faster.</p>
       </div>
     </section>
   );

@@ -22,8 +22,6 @@
     "@gsap/react": "^2.1.2",
     "@phosphor-icons/react": "^2.1.10",
     "@prisma/client": "^6.19.0",
-    "@splinetool/react-spline": "^4.1.0",
-    "@splinetool/runtime": "^1.12.98",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
