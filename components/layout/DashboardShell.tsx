@@ -43,10 +43,9 @@ function Sidebar({
   const pathname = usePathname();
   const activeGroup = navigation.find((group) => group.items.some((item) => pathname === `/dashboard/${item.slug}`))?.title;
   const [openGroup, setOpenGroup] = useState(activeGroup ?? "Overview");
-  const [compactGroupState, setCompactGroupState] = useState<{ title: string; top: number; closing?: boolean } | null>(null);
+  const [compactGroupState, setCompactGroupState] = useState<{ title: string; top: number } | null>(null);
   const sidebarRef = useRef<HTMLElement>(null);
   const compactCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const compactUnmountTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     const stored = localStorage.getItem("cloptyx-navigation-groups");
     const storedGroup = stored && navigation.some((group) => group.title === stored) ? stored : null;
@@ -66,23 +65,15 @@ function Sidebar({
       clearTimeout(compactCloseTimer.current);
       compactCloseTimer.current = null;
     }
-    if (compactUnmountTimer.current) {
-      clearTimeout(compactUnmountTimer.current);
-      compactUnmountTimer.current = null;
-    }
-    setCompactGroupState((current) => current?.closing ? { ...current, closing: false } : current);
   }
   function showCompactGroup(title: string, target: HTMLElement) {
     cancelCompactClose();
     const sidebarTop = sidebarRef.current?.getBoundingClientRect().top ?? 0;
-    setCompactGroupState({ title, top: target.getBoundingClientRect().top - sidebarTop, closing: false });
+    setCompactGroupState({ title, top: target.getBoundingClientRect().top - sidebarTop });
   }
   function scheduleCompactClose() {
     cancelCompactClose();
-    compactCloseTimer.current = setTimeout(() => {
-      setCompactGroupState((current) => current ? { ...current, closing: true } : current);
-      compactUnmountTimer.current = setTimeout(() => setCompactGroupState(null), 160);
-    }, 110);
+    compactCloseTimer.current = setTimeout(() => setCompactGroupState(null), 140);
   }
   function handleCompactBlur(event: ReactFocusEvent<HTMLElement>) {
     const nextTarget = event.relatedTarget;
@@ -105,7 +96,7 @@ function Sidebar({
   const visibleNavigation = navigation.filter((group) => group.title !== "Platform" || session?.user?.role !== "ANALYST");
   const compactGroup = compactGroupState ? visibleNavigation.find((group) => group.title === compactGroupState.title) : null;
   return <aside ref={sidebarRef} className={`sidebar-shell relative flex h-full shrink-0 flex-col overflow-visible border ${collapsed ? "is-collapsed w-[82px]" : "w-[292px]"}`}>
-    <div className={`sidebar-brand-lockup relative flex h-[82px] shrink-0 items-center justify-center px-2 ${collapsed ? "is-collapsed" : ""}`}><Logo size={54} /><p className="sidebar-brand overflow-hidden whitespace-nowrap text-[22px]" aria-hidden={collapsed}>Cloptyx</p><span className="sidebar-brand-rule" aria-hidden="true" /></div>
+    <div className={`sidebar-brand-lockup relative flex h-[82px] shrink-0 items-center justify-center ${collapsed ? "px-2" : "gap-2 px-4"}`}><Logo size={collapsed ? 54 : 64} />{!collapsed && <p className="sidebar-brand min-w-0 text-[22px]">Cloptyx</p>}<span className="sidebar-brand-rule" aria-hidden="true" /></div>
     {collapsed
       ? <nav aria-label="Primary navigation" className="sidebar-navigation sidebar-scrollbar-hidden flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto overflow-x-hidden px-2 py-4">{visibleNavigation.map((group) => {
         const active = activeGroup === group.title;
@@ -118,7 +109,7 @@ function Sidebar({
       const GroupIcon = groupIcons[group.title] ?? Wrench;
       return <div key={group.title} className="sidebar-group-block mb-1 mr-3"><button onClick={() => toggle(group.title)} aria-expanded={open} className="sidebar-group flex h-10 w-full items-center justify-between rounded-lg px-3 text-[12px] font-bold"><span className="flex min-w-0 items-center gap-3"><GroupIcon className="size-[18px] shrink-0" weight={activeGroup === group.title ? "duotone" : "regular"} /><span className="truncate">{group.title.toUpperCase()}</span></span>{open ? <CaretDown className="size-3.5 shrink-0" weight="bold" /> : <CaretRight className="size-3.5 shrink-0" weight="bold" />}</button>{open && <div className="sidebar-subnav mb-3 ml-[21px] space-y-1 pl-4">{group.items.map((item) => { const active = pathname === `/dashboard/${item.slug}`; return <Link key={item.slug} href={`/dashboard/${item.slug}`} onClick={close} aria-current={active ? "page" : undefined} className={`sidebar-link relative flex min-h-10 items-center rounded-lg px-3 py-2 text-[14px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${active ? "is-active" : ""}`}><span className="relative z-10 min-w-0 flex-1 truncate">{item.label}</span>{item.availability === "planned" && <span className="sidebar-soon relative z-10 text-[10px] font-normal">Soon</span>}</Link>; })}</div>}</div>;
     })}</nav>}
-    {collapsed && compactGroup && compactGroupState && <div className={`sidebar-compact-panel ${compactGroupState.closing ? "is-closing" : ""}`} style={{ "--compact-panel-top": `${compactGroupState.top}px` } as CSSProperties} onPointerEnter={cancelCompactClose} onPointerLeave={scheduleCompactClose} onFocusCapture={cancelCompactClose} onBlurCapture={handleCompactBlur}><div className="sidebar-compact-heading"><span>{compactGroup.title}</span><CaretRight className="size-3.5" weight="bold" /></div><div className="sidebar-compact-links sidebar-scrollbar-hidden">{compactGroup.items.map((item) => { const active = pathname === `/dashboard/${item.slug}`; return <Link key={item.slug} href={`/dashboard/${item.slug}`} onClick={() => { setCompactGroupState(null); close?.(); }} aria-current={active ? "page" : undefined} className={`sidebar-compact-link ${active ? "is-active" : ""}`}><span className="min-w-0 flex-1 truncate">{item.label}</span>{item.availability === "planned" && <span className="sidebar-soon text-[10px] font-normal">Soon</span>}</Link>; })}</div></div>}
+    {collapsed && compactGroup && compactGroupState && <div className="sidebar-compact-panel" style={{ "--compact-panel-top": `${compactGroupState.top}px` } as CSSProperties} onPointerEnter={cancelCompactClose} onPointerLeave={scheduleCompactClose} onFocusCapture={cancelCompactClose} onBlurCapture={handleCompactBlur}><div className="sidebar-compact-heading"><span>{compactGroup.title}</span><CaretRight className="size-3.5" weight="bold" /></div><div className="sidebar-compact-links sidebar-scrollbar-hidden">{compactGroup.items.map((item) => { const active = pathname === `/dashboard/${item.slug}`; return <Link key={item.slug} href={`/dashboard/${item.slug}`} onClick={() => { setCompactGroupState(null); close?.(); }} aria-current={active ? "page" : undefined} className={`sidebar-compact-link ${active ? "is-active" : ""}`}><span className="min-w-0 flex-1 truncate">{item.label}</span>{item.availability === "planned" && <span className="sidebar-soon text-[10px] font-normal">Soon</span>}</Link>; })}</div></div>}
     {onCollapse && <button type="button" onClick={onCollapse} className="sidebar-collapse-button mx-auto mb-4 flex h-10 items-center justify-center gap-2 rounded-lg" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <CaretRight className="size-4" weight="bold" /> : <><CaretLeft className="size-4" weight="bold" /><span>Collapse</span></>}</button>}
   </aside>;
 }
