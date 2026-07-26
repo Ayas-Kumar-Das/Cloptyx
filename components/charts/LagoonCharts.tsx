@@ -10,7 +10,7 @@ import { Ring } from "@/components/charts/ring";
 import { RingCenter } from "@/components/charts/ring-center";
 import type { ChartDatum } from "@/lib/graph/types";
 
-const lagoon = ["#7bbde8", "#6ea2b3", "#4e8ea2", "#49769f", "#0a4174"];
+const lagoon = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
 function safeData(data: ChartDatum[]) {
   return data
@@ -27,7 +27,7 @@ export function LagoonLineChart({ data }: { data: ChartDatum[] }) {
   return (
     <LineChart data={values} aspectRatio="2.2 / 1" margin={{ top: 22, right: 18, bottom: 22, left: 24 }}>
       <Grid stroke="var(--chart-grid)" strokeDasharray="3 7" />
-      <Line dataKey="value" stroke="#7bbde8" strokeWidth={3} showMarkers markers={{ radius: 3 }} />
+      <Line dataKey="value" stroke="var(--chart-1)" strokeWidth={2.5} showMarkers markers={{ radius: 3 }} />
     </LineChart>
   );
 }
@@ -37,7 +37,7 @@ export function LagoonBarChart({ data }: { data: ChartDatum[] }) {
   return (
     <BarChart data={values} aspectRatio="2.2 / 1" margin={{ top: 22, right: 18, bottom: 22, left: 24 }}>
       <Grid stroke="var(--chart-grid)" strokeDasharray="3 7" />
-      <Bar dataKey="value" fill="#4e8ea2" stroke="#7bbde8" lineCap={5} />
+      <Bar dataKey="value" fill="var(--chart-2)" stroke="var(--chart-2)" lineCap={5} />
     </BarChart>
   );
 }
@@ -60,7 +60,7 @@ export function LagoonRingChart({
   return (
     <RingChart data={ringData} className="h-full w-full" strokeWidth={13} ringGap={6} baseInnerRadius={52}>
       {ringData.map((item, index) => (
-        <Ring key={item.label} index={index} color={item.color} showGlow lineCap="round" />
+        <Ring key={item.label} index={index} color={item.color} lineCap="round" />
       ))}
       <RingCenter defaultLabel={label} valueClassName="text-[var(--text-strong)]" labelClassName="text-[var(--text-muted)]" />
     </RingChart>

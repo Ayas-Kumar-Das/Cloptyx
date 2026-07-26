@@ -6,7 +6,7 @@ import { LagoonBarChart, LagoonLineChart, LagoonRingChart } from "./LagoonCharts
 import { MagicBento } from "@/components/dashboard/MagicBento";
 import type { ChartDatum, DashboardSectionModel } from "@/lib/graph/types";
 
-const palette = ["#7bbde8", "#6ea2b3", "#4e8ea2", "#49769f", "#0a4174"];
+const palette = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 function aggregate(values: string[]) {
@@ -49,7 +49,7 @@ function DistributionPanel({
 }
 
 function InventoryPanel({ data }: { data: ChartDatum[] }) {
-  return <section data-scroll-card data-bento-card className="visual-panel chart-panel xl:col-span-12"><PanelHeader icon={ChartBar} title="Coverage profile" description="Comparative volume across the live dimensions available in this module." /><div className="chart-stage chart-stage-wide"><LagoonBarChart data={data} /></div></section>;
+  return <section data-scroll-card data-bento-card className="visual-panel chart-panel xl:col-span-12"><PanelHeader icon={ChartBar} title="Coverage profile" description="Comparative volume across the live dimensions available in this module." /><div className="chart-stage"><LagoonBarChart data={data} /></div></section>;
 }
 
 export function IntelligenceCanvas({
@@ -75,6 +75,6 @@ export function IntelligenceCanvas({
   return <MagicBento aria-label="Live tenant intelligence" className="grid grid-flow-dense gap-4 xl:grid-cols-12">
     {data.trend.length > 1 && <TrendPanel data={data.trend} title={model.charts.line?.title ?? model.charts.bar?.title ?? "Tenant signal trend"} />}
     {data.distribution.length > 0 && <DistributionPanel data={data.distribution} selected={selectedStatus ?? null} onSelect={onStatusSelect} />}
-    {(data.bar.length > 1 || data.metrics.length > 1) && <InventoryPanel data={data.bar.length > 1 ? data.bar : data.metrics} />}
+    {!data.trend.length && !data.distribution.length && (data.bar.length > 1 || data.metrics.length > 1) && <InventoryPanel data={data.bar.length > 1 ? data.bar : data.metrics} />}
   </MagicBento>;
 }

@@ -8,8 +8,10 @@ import { useTheme } from "@/components/theme/ThemeProvider";
 export function AnimatedThemeToggler() {
   const { resolvedTheme, toggleTheme } = useTheme();
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const transitionRunning = useRef(false);
 
   async function handleToggle() {
+    if (transitionRunning.current) return;
     const button = buttonRef.current;
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!button || !document.startViewTransition || prefersReducedMotion) {
@@ -17,6 +19,7 @@ export function AnimatedThemeToggler() {
       return;
     }
 
+    transitionRunning.current = true;
     const bounds = button.getBoundingClientRect();
     const x = bounds.left + bounds.width / 2;
     const y = bounds.top + bounds.height / 2;
@@ -38,13 +41,15 @@ export function AnimatedThemeToggler() {
           ],
         },
         {
-          duration: 480,
+          duration: 360,
           easing: "cubic-bezier(.22,.72,.18,1)",
           pseudoElement: "::view-transition-new(root)",
         },
       ).finished;
     } catch {
       // The theme has already changed; interrupted reveal animations need no retry.
+    } finally {
+      transitionRunning.current = false;
     }
   }
 
