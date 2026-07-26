@@ -1,18 +1,18 @@
 "use client";
 
 import { Moon, Sun } from "@phosphor-icons/react";
-import { flushSync } from "react-dom";
 import { useRef } from "react";
+import { flushSync } from "react-dom";
 import { useTheme } from "@/components/theme/ThemeProvider";
 
 export function AnimatedThemeToggler() {
   const { resolvedTheme, toggleTheme } = useTheme();
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  function handleToggle() {
+  async function handleToggle() {
     const button = buttonRef.current;
-    const transition = document.startViewTransition;
-    if (!button || !transition) {
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!button || !document.startViewTransition || prefersReducedMotion) {
       toggleTheme();
       return;
     }
@@ -24,22 +24,28 @@ export function AnimatedThemeToggler() {
       Math.max(x, window.innerWidth - x),
       Math.max(y, window.innerHeight - y),
     );
+    const transition = document.startViewTransition(() => {
+      flushSync(toggleTheme);
+    });
 
-    document.documentElement.dataset.themeTransition = "active";
-    const viewTransition = transition.call(document, () => flushSync(toggleTheme));
-    viewTransition.ready.then(() => {
-      document.documentElement.animate(
-        { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+    try {
+      await transition.ready;
+      await document.documentElement.animate(
         {
-          duration: 520,
-          easing: "cubic-bezier(.2,.8,.2,1)",
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${radius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 480,
+          easing: "cubic-bezier(.22,.72,.18,1)",
           pseudoElement: "::view-transition-new(root)",
         },
-      );
-    }).catch(() => undefined);
-    viewTransition.finished.finally(() => {
-      delete document.documentElement.dataset.themeTransition;
-    }).catch(() => undefined);
+      ).finished;
+    } catch {
+      // The theme has already changed; interrupted reveal animations need no retry.
+    }
   }
 
   return (
