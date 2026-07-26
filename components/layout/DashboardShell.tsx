@@ -71,18 +71,18 @@ function Sidebar({
   const compactGroup = hoveredGroup ? visibleNavigation.find((group) => group.title === hoveredGroup) : null;
   const compactGroupIndex = Math.max(0, visibleNavigation.findIndex((group) => group.title === compactGroup?.title));
   return <aside className={`sidebar-shell relative flex h-full shrink-0 flex-col overflow-visible border ${collapsed ? "is-collapsed w-[82px]" : "w-[292px]"}`}>
-    <div className={`sidebar-brand-lockup relative flex h-[82px] shrink-0 items-center ${collapsed ? "justify-center px-2" : "gap-2 px-4"}`}><Logo size={collapsed ? 54 : 64} />{!collapsed && <p className="sidebar-brand min-w-0 text-[22px]">Cloptyx</p>}<span className="sidebar-brand-rule" aria-hidden="true" /></div>
+    <div className={`sidebar-brand-lockup relative flex h-[82px] shrink-0 items-center justify-center ${collapsed ? "px-2" : "gap-2 px-4"}`}><Logo size={collapsed ? 54 : 64} />{!collapsed && <p className="sidebar-brand min-w-0 text-[22px]">Cloptyx</p>}<span className="sidebar-brand-rule" aria-hidden="true" /></div>
     {collapsed
       ? <nav aria-label="Primary navigation" className="app-scrollbar flex min-h-0 flex-1 flex-col items-center gap-2 overflow-y-auto px-2 py-4">{visibleNavigation.map((group) => {
         const active = activeGroup === group.title;
         const expanded = hoveredGroup === group.title;
         const GroupIcon = groupIcons[group.title] ?? Wrench;
-        return <Link key={group.title} href={`/dashboard/${group.items[0].slug}`} onMouseEnter={() => showCompactGroup(group.title)} onMouseLeave={scheduleCompactClose} onFocus={() => showCompactGroup(group.title)} onBlur={scheduleCompactClose} title={group.title} aria-label={`Open ${group.title}`} aria-expanded={hoveredGroup === group.title} className={`sidebar-rail-link grid size-11 shrink-0 place-items-center rounded-lg ${active ? "is-active" : ""} ${expanded ? "is-expanded" : ""}`}><GroupIcon className="size-5" weight={active || expanded ? "duotone" : "regular"} /></Link>;
+        return <Link key={group.title} href={`/dashboard/${group.items[0].slug}`} onMouseEnter={() => showCompactGroup(group.title)} onMouseLeave={scheduleCompactClose} onFocus={() => showCompactGroup(group.title)} onBlur={scheduleCompactClose} aria-label={`Open ${group.title}`} aria-expanded={hoveredGroup === group.title} className={`sidebar-rail-link grid size-11 shrink-0 place-items-center rounded-lg ${active ? "is-active" : ""} ${expanded ? "is-expanded" : ""}`}><GroupIcon className="size-5" weight={active || expanded ? "duotone" : "regular"} /></Link>;
       })}</nav>
       : <nav aria-label="Primary navigation" className="app-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-5 pt-2">{visibleNavigation.map((group) => {
       const open = openGroup === group.title;
       const GroupIcon = groupIcons[group.title] ?? Wrench;
-      return <div key={group.title} className="sidebar-group-block mb-1"><button onClick={() => toggle(group.title)} aria-expanded={open} className="sidebar-group flex h-10 w-full items-center justify-between rounded-lg px-3 text-[12px] font-bold"><span className="flex min-w-0 items-center gap-3"><GroupIcon className="size-[18px] shrink-0" weight={activeGroup === group.title ? "duotone" : "regular"} /><span className="truncate">{group.title.toUpperCase()}</span></span>{open ? <CaretDown className="size-3.5 shrink-0" weight="bold" /> : <CaretRight className="size-3.5 shrink-0" weight="bold" />}</button>{open && <div className="sidebar-subnav mb-3 ml-[21px] space-y-1 pl-4">{group.items.map((item) => { const active = pathname === `/dashboard/${item.slug}`; return <Link key={item.slug} href={`/dashboard/${item.slug}`} onClick={close} aria-current={active ? "page" : undefined} className={`sidebar-link relative flex min-h-10 items-center rounded-lg px-3 py-2 text-[14px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${active ? "is-active" : ""}`}><span className="min-w-0 flex-1 truncate" title={item.label}>{item.label}</span>{item.availability === "planned" && <span className="sidebar-soon text-[10px] font-normal">Soon</span>}</Link>; })}</div>}</div>;
+      return <div key={group.title} className="sidebar-group-block mb-1"><button onClick={() => toggle(group.title)} aria-expanded={open} className="sidebar-group flex h-10 w-full items-center justify-between rounded-lg px-3 text-[12px] font-bold"><span className="flex min-w-0 items-center gap-3"><GroupIcon className="size-[18px] shrink-0" weight={activeGroup === group.title ? "duotone" : "regular"} /><span className="truncate">{group.title.toUpperCase()}</span></span>{open ? <CaretDown className="size-3.5 shrink-0" weight="bold" /> : <CaretRight className="size-3.5 shrink-0" weight="bold" />}</button>{open && <div className="sidebar-subnav mb-3 ml-[21px] space-y-1 pl-4">{group.items.map((item) => { const active = pathname === `/dashboard/${item.slug}`; return <Link key={item.slug} href={`/dashboard/${item.slug}`} onClick={close} aria-current={active ? "page" : undefined} className={`sidebar-link relative flex min-h-10 items-center rounded-lg px-3 py-2 text-[14px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${active ? "is-active" : ""}`}><span className="min-w-0 flex-1 truncate">{item.label}</span>{item.availability === "planned" && <span className="sidebar-soon text-[10px] font-normal">Soon</span>}</Link>; })}</div>}</div>;
     })}</nav>}
     {collapsed && compactGroup && <div className="sidebar-compact-panel" onMouseEnter={() => showCompactGroup(compactGroup.title)} onMouseLeave={scheduleCompactClose} onFocusCapture={() => showCompactGroup(compactGroup.title)} onBlurCapture={scheduleCompactClose} style={{ "--compact-panel-top": `${98 + compactGroupIndex * 52}px` } as CSSProperties}><div className="sidebar-compact-heading"><span>{compactGroup.title}</span><CaretRight className="size-3.5" weight="bold" /></div><div className="sidebar-compact-links app-scrollbar">{compactGroup.items.map((item) => { const active = pathname === `/dashboard/${item.slug}`; return <Link key={item.slug} href={`/dashboard/${item.slug}`} onClick={close} aria-current={active ? "page" : undefined} className={`sidebar-compact-link ${active ? "is-active" : ""}`}><span className="truncate">{item.label}</span>{item.availability === "planned" && <span className="sidebar-soon text-[10px]">Soon</span>}</Link>; })}</div></div>}
     {onCollapse && <button type="button" onClick={onCollapse} className="sidebar-collapse-button mx-auto mb-4 flex h-10 items-center justify-center gap-2 rounded-lg" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <CaretRight className="size-4" weight="bold" /> : <><CaretLeft className="size-4" weight="bold" /><span>Collapse</span></>}</button>}
@@ -92,6 +92,7 @@ function Sidebar({
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
   const router = useRouter();
+  const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -169,6 +170,10 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     document.addEventListener("mousedown", closeTenant);
     return () => document.removeEventListener("mousedown", closeTenant);
   }, [tenantOpen]);
+  useEffect(() => {
+    const main = document.getElementById("main-content");
+    if (main) main.scrollTop = 0;
+  }, [pathname]);
   const results = useMemo(() => deferredQuery ? navigationItems.filter((item) => `${item.label} ${item.category}`.toLowerCase().includes(deferredQuery.toLowerCase())).slice(0, 10) : [], [deferredQuery]);
   const userName = organization?.signedInUser?.name ?? session?.user?.name ?? "Microsoft user";
   const userEmail = organization?.signedInUser?.email ?? session?.user?.email ?? "";

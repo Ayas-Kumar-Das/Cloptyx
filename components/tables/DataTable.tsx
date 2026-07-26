@@ -31,7 +31,7 @@ function statusClass(status: string) {
 }
 
 function StatusChip({ value }: { value: string }) {
-  return <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusClass(value)}`}><span className="truncate" title={value}>{value}</span></span>;
+  return <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusClass(value)}`}><span className="truncate">{value}</span></span>;
 }
 
 export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[]; initialStatus?: string }) {
@@ -113,12 +113,12 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
             <th className="w-14 px-3 py-3"><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody>{visible.map((row) => { const date = validDate(row.timestamp); return <tr key={row.id} className="border-t border-[var(--border)] transition hover:bg-[var(--accent-soft)]">
-            <td className="min-w-0 px-4 py-3.5 align-top"><span className="block truncate text-sm font-semibold text-slate-900 dark:text-white" title={row.primary}>{row.primary}</span><span className="mt-1 block truncate text-xs text-slate-500 lg:hidden" title={row.secondary}>{row.secondary}</span><span className="mt-2 block sm:hidden"><StatusChip value={row.status} /></span></td>
-            {visibleColumns.includes("details") && <td className="hidden px-4 py-3.5 align-top text-sm text-slate-600 dark:text-slate-300 lg:table-cell"><span className="line-clamp-2 leading-5" title={row.secondary}>{row.secondary}</span></td>}
-            {visibleColumns.includes("category") && <td className="hidden truncate px-4 py-3.5 text-sm text-slate-500 xl:table-cell" title={row.category ?? "Not reported"}>{row.category ?? "-"}</td>}
+            <td className="min-w-0 px-4 py-3.5 align-top"><span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">{row.primary}</span><span className="mt-1 block truncate text-xs text-slate-500 lg:hidden">{row.secondary}</span><span className="mt-2 block sm:hidden"><StatusChip value={row.status} /></span></td>
+            {visibleColumns.includes("details") && <td className="hidden px-4 py-3.5 align-top text-sm text-slate-600 dark:text-slate-300 lg:table-cell"><span className="line-clamp-2 leading-5">{row.secondary}</span></td>}
+            {visibleColumns.includes("category") && <td className="hidden truncate px-4 py-3.5 text-sm text-slate-500 xl:table-cell">{row.category ?? "-"}</td>}
             {visibleColumns.includes("date") && <td className="hidden whitespace-nowrap px-4 py-3.5 text-xs text-slate-500 md:table-cell">{date ? date.toLocaleString() : "-"}</td>}
             {visibleColumns.includes("status") && <td className="hidden px-4 py-3.5 sm:table-cell"><StatusChip value={row.status} /></td>}
-            <td className="px-3 py-3.5 text-right align-top"><button onClick={() => openDrawer(row)} aria-label={`View details for ${row.primary}`} title="View details" className="grid size-8 place-items-center rounded-md text-[var(--accent)] transition hover:bg-[var(--accent-soft)]"><SidebarSimple className="size-4" weight="duotone" /></button></td>
+            <td className="px-3 py-3.5 text-right align-top"><button onClick={() => openDrawer(row)} aria-label={`View details for ${row.primary}`} className="grid size-8 place-items-center rounded-md text-[var(--accent)] transition hover:bg-[var(--accent-soft)]"><SidebarSimple className="size-4" weight="duotone" /></button></td>
           </tr>; })}</tbody>
           {!visible.length && <tbody><tr><td colSpan={6} className="px-4 py-14 text-center text-sm text-slate-500">No records match the current filters.</td></tr></tbody>}
         </table>

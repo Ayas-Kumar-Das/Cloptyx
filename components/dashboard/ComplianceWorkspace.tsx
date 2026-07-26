@@ -251,7 +251,7 @@ function Select({ label, value, options, onChange }: { label: string; value: str
 }
 
 function IconButton({ label, onClick, children, disabled = false }: { label: string; onClick: () => void; children: React.ReactNode; disabled?: boolean }) {
-  return <button type="button" title={label} aria-label={label} onClick={onClick} disabled={disabled} className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-[var(--surface)] text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300">{children}</button>;
+  return <button type="button" aria-label={label} onClick={onClick} disabled={disabled} className="grid size-9 shrink-0 place-items-center rounded-md border border-slate-200 bg-[var(--surface)] text-slate-600 transition hover:border-blue-300 hover:text-blue-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300">{children}</button>;
 }
 
 function MiniMetric({ label, value, embedded = false }: { label: string; value: string | number; embedded?: boolean }) {

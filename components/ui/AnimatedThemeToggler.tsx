@@ -46,8 +46,8 @@ export function AnimatedThemeToggler() {
       <span className="theme-toggle-track" aria-hidden="true">
         <span className="theme-toggle-thumb">
           {resolvedTheme === "dark"
-            ? <Sun className="size-4" weight="fill" />
-            : <Moon className="size-4" weight="fill" />}
+            ? <Moon className="size-5" weight="fill" />
+            : <Sun className="size-5" weight="fill" />}
         </span>
       </span>
     </button>
