@@ -7,6 +7,7 @@ import { SearchInput } from "@/components/forms/SearchInput";
 import { DetailsDrawer } from "@/components/overlays/DetailsDrawer";
 import { safeSpreadsheetCell } from "@/lib/compliance/content";
 import { PaginationControls } from "@/components/tables/PaginationControls";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 
 type SortKey = "primary" | "status" | "timestamp";
 type ColumnKey = "details" | "category" | "date" | "status";
@@ -20,18 +21,6 @@ function validDate(value?: string) {
 
 function csvValue(value: string) {
   return `"${safeSpreadsheetCell(value).replaceAll('"', '""')}"`;
-}
-
-function statusClass(status: string) {
-  const value = status.toLowerCase();
-  if (/critical|expired|failed|noncompliant|disabled|unverified/.test(value)) return "bg-red-50 text-red-700 dark:bg-red-950/60 dark:text-red-200";
-  if (/warning|review|expiring|unknown|other/.test(value)) return "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-200";
-  if (/active|enabled|compliant|verified|live|available|current/.test(value)) return "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200";
-  return "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200";
-}
-
-function StatusChip({ value }: { value: string }) {
-  return <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-[11px] font-semibold ${statusClass(value)}`}><span className="truncate">{value}</span></span>;
 }
 
 export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[]; initialStatus?: string }) {
@@ -93,7 +82,7 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
 
   return <>
     <section className="surface-panel min-w-0 overflow-hidden">
-      <div className="flex flex-col gap-3 border-t-2 border-t-[var(--accent)] p-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
         <SearchInput value={query} onChange={setQuery} placeholder="Search current records" label="Search current records" className="flex-1" />
         <div className="flex flex-wrap gap-2">
           <select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"><option value="all">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{value}</option>)}</select>
@@ -102,22 +91,22 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
         </div>
       </div>
 
-      <div className="min-w-0 border-t border-slate-100 dark:border-slate-800">
+      <div className="min-w-0">
         <table className="w-full table-fixed border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-[var(--surface-muted)]/95 font-mono text-[10px] text-[var(--text-muted)] backdrop-blur"><tr>
             <th className="w-auto px-4 py-3 font-semibold"><button onClick={() => changeSort("primary")} className="flex items-center gap-1">Name / activity<SortIcon column="primary" /></button></th>
             {visibleColumns.includes("details") && <th className="hidden w-[34%] px-4 py-3 font-semibold lg:table-cell">Details</th>}
             {visibleColumns.includes("category") && <th className="hidden w-36 px-4 py-3 font-semibold xl:table-cell">Category</th>}
             {visibleColumns.includes("date") && <th className="hidden w-44 px-4 py-3 font-semibold md:table-cell"><button onClick={() => changeSort("timestamp")} className="flex items-center gap-1">Date<SortIcon column="timestamp" /></button></th>}
-            {visibleColumns.includes("status") && <th className="hidden w-32 px-4 py-3 font-semibold sm:table-cell"><button onClick={() => changeSort("status")} className="flex items-center gap-1">Status<SortIcon column="status" /></button></th>}
+            {visibleColumns.includes("status") && <th className="hidden w-44 px-4 py-3 font-semibold sm:table-cell"><button onClick={() => changeSort("status")} className="flex items-center gap-1">Status<SortIcon column="status" /></button></th>}
             <th className="w-14 px-3 py-3"><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody>{visible.map((row) => { const date = validDate(row.timestamp); return <tr key={row.id} className="border-t border-[var(--border)] transition hover:bg-[var(--accent-soft)]">
-            <td className="min-w-0 px-4 py-3.5 align-top"><span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">{row.primary}</span><span className="mt-1 block truncate text-xs text-slate-500 lg:hidden">{row.secondary}</span><span className="mt-2 block sm:hidden"><StatusChip value={row.status} /></span></td>
+            <td className="min-w-0 px-4 py-3.5 align-top"><span className="block truncate text-sm font-semibold text-slate-900 dark:text-white">{row.primary}</span><span className="mt-1 block truncate text-xs text-slate-500 lg:hidden">{row.secondary}</span><span className="mt-2 block sm:hidden"><StatusBadge value={row.status} /></span></td>
             {visibleColumns.includes("details") && <td className="hidden px-4 py-3.5 align-top text-sm text-slate-600 dark:text-slate-300 lg:table-cell"><span className="line-clamp-2 leading-5">{row.secondary}</span></td>}
             {visibleColumns.includes("category") && <td className="hidden truncate px-4 py-3.5 text-sm text-slate-500 xl:table-cell">{row.category ?? "-"}</td>}
             {visibleColumns.includes("date") && <td className="hidden whitespace-nowrap px-4 py-3.5 text-xs text-slate-500 md:table-cell">{date ? date.toLocaleString() : "-"}</td>}
-            {visibleColumns.includes("status") && <td className="hidden px-4 py-3.5 sm:table-cell"><StatusChip value={row.status} /></td>}
+            {visibleColumns.includes("status") && <td className="hidden px-4 py-3.5 sm:table-cell"><StatusBadge value={row.status} /></td>}
             <td className="px-3 py-3.5 text-right align-top"><button onClick={() => openDrawer(row)} aria-label={`View details for ${row.primary}`} className="grid size-8 place-items-center rounded-md text-[var(--accent)] transition hover:bg-[var(--accent-soft)]"><SidebarSimple className="size-4" weight="duotone" /></button></td>
           </tr>; })}</tbody>
           {!visible.length && <tbody><tr><td colSpan={6} className="px-4 py-14 text-center text-sm text-slate-500">No records match the current filters.</td></tr></tbody>}
@@ -128,7 +117,7 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
     </section>
 
     <DetailsDrawer open={Boolean(selected)} title={selected?.primary ?? "Record details"} eyebrow="Record details" close={() => setSelected(null)}>{selected && <><div className="-mx-5 -mt-6 mb-6 overflow-x-auto border-b border-slate-200 px-5 dark:border-slate-700 sm:-mx-6 sm:px-6" role="tablist" aria-label="Record information">{(["overview", "details", "raw", "reference"] as DrawerTab[]).map((tab) => <button key={tab} role="tab" aria-selected={drawerTab === tab} onClick={() => setDrawerTab(tab)} className={`mr-5 whitespace-nowrap border-b-2 py-3 text-xs font-semibold capitalize ${drawerTab === tab ? "border-blue-600 text-blue-700 dark:text-blue-300" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"}`}>{tab === "raw" ? "Raw data" : tab === "reference" ? "Microsoft reference" : tab}</button>)}</div>
-        {drawerTab === "overview" && <div className="space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current status</p><div className="mt-3"><StatusChip value={selected.status} /></div></div><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Summary</p><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700 dark:text-slate-300">{selected.secondary || "No summary was returned."}</p></div></div>}
+        {drawerTab === "overview" && <div className="space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current status</p><div className="mt-3"><StatusBadge value={selected.status} /></div></div><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Summary</p><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700 dark:text-slate-300">{selected.secondary || "No summary was returned."}</p></div></div>}
         {drawerTab === "details" && <dl className="grid gap-6 text-sm"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Category</dt><dd className="mt-2 text-slate-800 dark:text-slate-200">{selected.category ?? "Not reported"}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Date</dt><dd className="mt-2 text-slate-800 dark:text-slate-200">{validDate(selected.timestamp)?.toLocaleString() ?? "Not reported"}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Full description</dt><dd className="mt-2 whitespace-pre-wrap break-words leading-7 text-slate-700 dark:text-slate-300">{selected.secondary || "No additional details were returned."}</dd></div></dl>}
         {drawerTab === "raw" && <dl className="space-y-5 text-sm"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Record ID</dt><dd className="mt-2 break-all font-mono text-xs">{selected.id}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Timestamp</dt><dd className="mt-2 break-all font-mono text-xs">{selected.timestamp ?? "Not returned"}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Correlation ID</dt><dd className="mt-2 break-all font-mono text-xs">{selected.correlationId ?? "Not returned"}</dd></div></dl>}
         {drawerTab === "reference" && <div className="text-sm leading-7 text-slate-600 dark:text-slate-300"><p>This record is normalized from the Microsoft Graph response used by this module.</p><p className="mt-4">Use the record and correlation identifiers when investigating the corresponding resource in Microsoft administration portals.</p></div>}
