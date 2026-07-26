@@ -411,8 +411,15 @@ button:active:not(:disabled) { transform: translateY(1px); }
 }
 .dashboard-app .surface-raised { background: var(--surface-raised); box-shadow: var(--shadow-popover); }
 .dashboard-heading { background: var(--surface-gradient); }
-.metric-card { min-height: 96px; border-radius: var(--radius-panel); isolation: isolate; box-shadow: var(--shadow-card); transition: border-color var(--motion-duration) var(--motion-ease), background var(--motion-duration) var(--motion-ease), box-shadow var(--motion-duration) var(--motion-ease), transform var(--motion-duration) var(--motion-ease); }
-.metric-card[data-density="detailed"] { min-height: 112px; }
+.metric-card { min-height: 100px; border-radius: var(--radius-panel); isolation: isolate; box-shadow: var(--shadow-card); transition: border-color var(--motion-duration) var(--motion-ease), background var(--motion-duration) var(--motion-ease), box-shadow var(--motion-duration) var(--motion-ease), transform var(--motion-duration) var(--motion-ease); }
+.metric-card[data-density="detailed"] { min-height: 116px; }
+.metric-value { overflow: hidden; font-size: clamp(1.55rem, 3cqi, 2.25rem); line-height: 1.08; overflow-wrap: normal; word-break: normal; hyphens: none; }
+.metric-card[data-value-type="number"] .metric-value,
+.metric-card[data-value-type="percentage"] .metric-value { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.metric-card[data-value-type="technical"] .metric-value { white-space: nowrap; text-overflow: ellipsis; font-size: clamp(1.25rem, 2.5cqi, 2rem); }
+.metric-card[data-value-type="long-text"] .metric-value { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: clamp(1.25rem, 2.5cqi, 2rem); line-clamp: 3; }
+.metric-card[data-value-type="short-text"] .metric-value { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: clamp(1.3rem, 2.7cqi, 2.1rem); line-clamp: 2; }
+.metric-card[data-value-type="unavailable"] .metric-value { color: var(--text-muted); }
 .metric-card::before, .metric-card-index { display: none; }
 .metric-card:hover { transform: translateY(-2px); border-color: var(--border-strong); background: var(--surface-hover); box-shadow: var(--shadow-card-hover); }
 .metric-card:nth-child(n) { background: var(--surface-gradient); }
@@ -1091,7 +1098,9 @@ button:active:not(:disabled) { transform: translateY(1px); }
 
 .magic-bento-grid,
 .kokonut-bento-grid { position: relative; }
-.dashboard-kpi-grid { display: grid; grid-auto-flow: dense; grid-template-columns: 1fr; gap: 10px; align-items: stretch; }
+.dashboard-kpi-container { container: dashboard-kpis / inline-size; min-width: 0; }
+.dashboard-kpi-grid { display: grid; grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.dashboard-kpi-grid .metric-card[data-size="wide"] { grid-column: span 1; }
 .kokonut-bento-item { min-width: 0; }
 .visual-panel[data-bento-card] { position: relative; isolation: isolate; overflow: hidden; }
 .dashboard-app .visual-panel[data-bento-card]::before { display: none; }
@@ -1122,16 +1131,21 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .cloptyx-loader > div:first-child > div { filter: none; }
 .cloptyx-loader h2, .cloptyx-loader p { font-family: "Softura", var(--font-geist-sans), sans-serif; }
 
-@media (min-width: 640px) {
-  .dashboard-kpi-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+@container dashboard-kpis (min-width: 32rem) {
+  .dashboard-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-
-@media (min-width: 1280px) {
-  .dashboard-kpi-grid {
-    grid-template-columns: repeat(var(--metric-columns, 4), minmax(0, 1fr));
-  }
+@container dashboard-kpis (min-width: 48rem) {
+  .dashboard-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .dashboard-kpi-grid .metric-card[data-size="wide"] { grid-column: span 2; }
+}
+@container dashboard-kpis (min-width: 68rem) {
+  .dashboard-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container dashboard-kpis (min-width: 84rem) {
+  .dashboard-kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@container dashboard-kpis (min-width: 104rem) {
+  .dashboard-kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
 @media (max-width: 767px) {

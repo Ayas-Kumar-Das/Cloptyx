@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { CircleNotch } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
-import type { CSSProperties } from "react";
 import { DataTable } from "@/components/tables/DataTable";
 import { FindingsTable } from "@/components/tables/FindingsTable";
 import { LicenceTable } from "@/components/tables/LicenceTable";
@@ -26,9 +25,7 @@ const DashboardCharts = dynamic(() => import("@/components/charts/DashboardChart
 });
 
 function Metrics({ model }: { model: DashboardSectionModel }) {
-  const count = model.metrics.length;
-  const columns = count >= 9 ? 5 : count === 8 ? 4 : count >= 6 ? 3 : Math.max(1, count);
-  return <MagicBento className="dashboard-kpi-grid" style={{ "--metric-columns": columns } as CSSProperties} aria-label="Summary metrics">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</MagicBento>;
+  return <section className="dashboard-kpi-container" aria-label="Summary metrics"><MagicBento className="dashboard-kpi-grid">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</MagicBento></section>;
 }
 
 function Table({ model, title, initialStatus = "all" }: { model: DashboardSectionModel; title: string; initialStatus?: string }) {
