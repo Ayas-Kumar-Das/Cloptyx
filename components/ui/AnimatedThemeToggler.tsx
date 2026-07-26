@@ -20,35 +20,17 @@ export function AnimatedThemeToggler() {
     }
 
     transitionRunning.current = true;
-    const bounds = button.getBoundingClientRect();
-    const x = bounds.left + bounds.width / 2;
-    const y = bounds.top + bounds.height / 2;
-    const radius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y),
-    );
+    document.documentElement.classList.add("theme-transitioning");
     const transition = document.startViewTransition(() => {
       flushSync(toggleTheme);
     });
 
     try {
-      await transition.ready;
-      await document.documentElement.animate(
-        {
-          clipPath: [
-            `circle(0px at ${x}px ${y}px)`,
-            `circle(${radius}px at ${x}px ${y}px)`,
-          ],
-        },
-        {
-          duration: 360,
-          easing: "cubic-bezier(.22,.72,.18,1)",
-          pseudoElement: "::view-transition-new(root)",
-        },
-      ).finished;
+      await transition.finished;
     } catch {
-      // The theme has already changed; interrupted reveal animations need no retry.
+      // The theme has already changed; interrupted transitions need no retry.
     } finally {
+      document.documentElement.classList.remove("theme-transitioning");
       transitionRunning.current = false;
     }
   }

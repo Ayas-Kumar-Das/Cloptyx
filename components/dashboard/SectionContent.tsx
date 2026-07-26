@@ -25,7 +25,7 @@ const DashboardCharts = dynamic(() => import("@/components/charts/DashboardChart
 });
 
 function Metrics({ model }: { model: DashboardSectionModel }) {
-  return <MagicBento className="grid grid-flow-dense gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Summary metrics">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</MagicBento>;
+  return <MagicBento className="dashboard-kpi-grid" aria-label="Summary metrics">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</MagicBento>;
 }
 
 function Table({ model, title, initialStatus = "all" }: { model: DashboardSectionModel; title: string; initialStatus?: string }) {
