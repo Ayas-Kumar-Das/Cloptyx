@@ -17,20 +17,9 @@ export function DashboardMotion({ children, motionKey }: { children: React.React
     const metrics = [...root.querySelectorAll<HTMLElement>(".metric-card")];
     const visualPanels = [...root.querySelectorAll<HTMLElement>("[data-scroll-card]")];
 
-    if (heading?.isConnected) gsap.fromTo(heading, { autoAlpha: 0, y: 18 }, { autoAlpha: 1, y: 0, duration: 0.7, ease: "power3.out" });
-    if (metrics.length) gsap.fromTo(metrics, { autoAlpha: 0, y: 20, scale: 0.96 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.72, stagger: 0.07, ease: "power3.out", delay: 0.08 });
-
-    gsap.set(visualPanels, { autoAlpha: 0.45, y: 28, scale: 0.98 });
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting || !(entry.target instanceof HTMLElement) || !entry.target.isConnected) return;
-        observer.unobserve(entry.target);
-        gsap.to(entry.target, { autoAlpha: 1, y: 0, scale: 1, duration: 0.78, ease: "power3.out", overwrite: "auto" });
-      });
-    }, { root: document.querySelector("#main-content"), rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
-
-    visualPanels.forEach((panel) => observer.observe(panel));
-    return () => observer.disconnect();
+    if (heading?.isConnected) gsap.fromTo(heading, { autoAlpha: 0.78, y: 8 }, { autoAlpha: 1, y: 0, duration: 0.28, ease: "power2.out" });
+    if (metrics.length) gsap.fromTo(metrics, { autoAlpha: 0.78, y: 8, scale: 0.99 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.26, stagger: 0.018, ease: "power2.out" });
+    if (visualPanels.length) gsap.fromTo(visualPanels, { autoAlpha: 0.82, y: 10 }, { autoAlpha: 1, y: 0, duration: 0.3, stagger: 0.025, ease: "power2.out" });
   }, { scope, dependencies: [motionKey], revertOnUpdate: true });
 
   return <div ref={scope}>{children}</div>;
