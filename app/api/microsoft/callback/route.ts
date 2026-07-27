@@ -21,6 +21,10 @@ export async function GET(request: NextRequest) {
     const graph = await graphResponse.json() as { value?: GraphOrganization[]; error?: { message?: string } };
     const organization = graph.value?.[0];
     if (!graphResponse.ok || !organization?.id) throw new Error(graph.error?.message ?? "Organization data unavailable");
+    const existingTenant = await db.tenant.findUnique({ where: { microsoftTenantId: organization.id } });
+    if (existingTenant && existingTenant.organizationId !== user.organizationId) {
+      throw new Error("This Microsoft tenant is already connected to another Cloptyx organization");
+    }
     const scopes = token.scope?.split(/\s+/).filter(Boolean) ?? [];
     const tenant = await db.tenant.upsert({
       where: { microsoftTenantId: organization.id },
