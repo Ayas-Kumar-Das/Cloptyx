@@ -38,6 +38,7 @@ export const navigation: NavigationGroup[] = [
   ] },
   { title: "Devices & Intune", items: [
     { slug: "intune-overview", label: "Intune Overview", icon: DeviceMobile, availability: "live" },
+    { slug: "intune-monitoring", label: "Monitoring", icon: Pulse, availability: "live" },
     { slug: "devices", label: "Managed Devices", icon: Laptop, availability: "live" },
     { slug: "device-compliance", label: "Device Compliance", icon: CheckCircle, availability: "live" },
     { slug: "device-configuration", label: "Device Configuration", icon: SlidersHorizontal, availability: "live" },

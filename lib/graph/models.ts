@@ -59,6 +59,29 @@ const compactObject = (value: Record<string, unknown>) => Object.fromEntries(Obj
 const arrayLength = (value: unknown) => Array.isArray(value) ? value.length : 0;
 const stringValue = (value: unknown, fallback = "Not reported") => typeof value === "string" && value.trim() ? value : fallback;
 const displayType = (value: unknown) => stringValue(value, "Microsoft Graph resource").split(".").pop()?.replace(/([a-z])([A-Z])/g, "$1 $2") ?? "Microsoft Graph resource";
+const intuneMonitoringReports = [
+  ["Apple software update failures", "Updates", "View software update installation failures on Apple devices."],
+  ["Autopatch management status", "Updates", "View the management status for your devices in Windows Autopatch."],
+  ["Certificates", "Configuration", "Review certificate thumbprints, issuance information, and status."],
+  ["Configuration policy assignment failures", "Configuration", "Configuration policies with one or more failed device assignments."],
+  ["Deployment status per Windows update ring", "Updates", "Devices with successful or failed updates for each update ring."],
+  ["Device actions", "Other", "Requested device actions and their current statuses."],
+  ["Device encryption status", "Configuration", "Encryption readiness, encryption status, and TPM version."],
+  ["Devices with restricted apps", "Configuration", "Devices on which users installed one or more restricted apps."],
+  ["Driver update policies with alerts", "Updates", "Policies with one or more Windows devices with driver update alerts."],
+  ["Enrollment failures", "Enrollment", "Failed user enrollment attempts."],
+  ["Enrollment time grouping failures", "Enrollment", "Failures adding devices to security groups during enrollment."],
+  ["Expedited quality update policies with alerts", "Updates", "Policies with expedited quality update alerts."],
+  ["Feature update policies with alerts", "Updates", "Policies with feature update alerts."],
+  ["iOS update installation failures (deprecated)", "Updates", "Update installation failures on iOS devices."],
+  ["macOS update installation failures (deprecated)", "Updates", "Update installation failures on macOS devices."],
+  ["Noncompliant devices", "Compliance", "Noncompliant devices and their compliance details."],
+  ["Personal devices on Android Management API", "Configuration", "Personally owned Android work profile devices using Android Management API."],
+  ["Policies with noncompliant and error devices", "Compliance", "Policies with one or more noncompliant devices or devices with errors."],
+  ["Security update status", "Security", "Update status across Windows client, Windows Server, and Microsoft 365 Apps."],
+  ["Windows Autopilot deployment status", "Enrollment", "Windows Autopilot deployment details for the last 30 days."],
+  ["Windows Autopilot device preparation deployment status", "Enrollment", "Autopilot device preparation deployment status for enrolled devices."],
+] as const;
 
 function technicalRow(
   item: Record<string, unknown> & { id: string },
@@ -362,6 +385,47 @@ async function endpointSecurityModel(request: NextRequest): Promise<DashboardSec
   if (!items.length) return empty("endpoint-security", "Endpoint Security", "Endpoint security intents for antivirus, encryption, firewall, attack surface reduction, and account protection.", result.fetchedAt);
   const rows = items.map((item) => technicalRow(item, { kind: "Endpoint security policy", endpoint: `/deviceManagement/intents/${item.id}`, docs: `${graphDocs}/intune-deviceintent-deviceManagementIntent`, portal: `${intunePortal}/#view/Microsoft_Intune_Workflows/SecurityManagementMenu/~/endpointSecurity`, apiVersion: "beta" }));
   return { section: "endpoint-security", title: "Endpoint Security", description: "Intune endpoint security policies separated from security baseline deployments.", source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt, metrics: [metric("policies", "Security policies", items.length), metric("assigned", "Policies with assignments", items.filter((item) => arrayLength(item.assignments) > 0).length)], rows, charts: { donut: { title: "Endpoint security inventory", data: [chart("Policies", items.length)] } } };
+}
+
+async function intuneMonitoringModel(request: NextRequest): Promise<DashboardSectionModel> {
+  const result = await getManagedDevices(request);
+  if (!result.ok) return failed("intune-monitoring", "Intune Monitoring", result.error);
+  const devices = result.data.items;
+  const inactiveThreshold = Date.now() - 30 * 86_400_000;
+  const inactive = devices.filter((device) => !device.lastSyncDateTime || new Date(device.lastSyncDateTime).getTime() < inactiveThreshold).length;
+  const categories = new Map<string, number>();
+  intuneMonitoringReports.forEach(([, category]) => categories.set(category, (categories.get(category) ?? 0) + 1));
+  const rows = intuneMonitoringReports.map(([name, category, description], index) => ({
+    id: `intune-monitor-${index + 1}`,
+    primary: name,
+    secondary: description,
+    status: /deprecated/i.test(name) ? "Deprecated" : "Available in Intune",
+    category,
+    properties: { reportName: name, category, description, source: "Microsoft Intune Monitor report catalog" },
+    raw: { reportName: name, category, description },
+    reference: {
+      resource: "Microsoft Intune monitoring report",
+      endpoint: "Report-specific Microsoft Graph reporting endpoint",
+      portalUrl: `${intunePortal}/#view/Microsoft_Intune_DeviceSettings/DevicesMenu/~/monitor`,
+      documentationUrl: "https://learn.microsoft.com/mem/intune/fundamentals/reports",
+      apiVersion: "v1.0" as const,
+    },
+  }));
+  return {
+    section: "intune-monitoring", title: "Intune Monitoring", description: "Live device posture with the Microsoft Intune monitoring report catalog supplied by the tenant administrator.", source: "Microsoft Graph + Cloptyx", state: "ready", fetchedAt: result.fetchedAt,
+    metrics: [
+      metric("managed", "Managed devices", devices.length),
+      metric("noncompliant", "Noncompliant devices", devices.filter((device) => device.complianceState === "noncompliant").length),
+      metric("inactive", "Inactive over 30 days", inactive),
+      metric("encrypted", "Encrypted devices", devices.filter((device) => device.isEncrypted).length),
+      metric("reports", "Monitoring reports", intuneMonitoringReports.length),
+    ],
+    rows,
+    charts: {
+      donut: { title: "Device compliance", data: [chart("Compliant", devices.filter((device) => device.complianceState === "compliant").length), chart("Noncompliant", devices.filter((device) => device.complianceState === "noncompliant").length), chart("Other", devices.filter((device) => !["compliant", "noncompliant"].includes(device.complianceState ?? "")).length)] },
+      bar: { title: "Monitoring report categories", data: [...categories].map(([name, value]) => chart(name, value)) },
+    },
+  };
 }
 
 async function applicationsModel(request: NextRequest): Promise<DashboardSectionModel> {
@@ -740,6 +804,7 @@ export async function loadDashboardSection(request: NextRequest, section: string
       return { section, title: "Entitlement Management", description: "Microsoft Entra entitlement management catalogs and access packages.", source: "Microsoft Graph", state: "ready", fetchedAt, metrics: [metric("catalogs", "Catalogs", catalogs.ok ? catalogs.data.count : null), metric("packages", "Access packages", packages.ok ? packages.data.count : null)], rows, charts: { donut: { title: "Entitlement resources", data: [chart("Catalogs", catalogs.ok ? catalogs.data.count : 0), chart("Access packages", packages.ok ? packages.data.count : 0)] } } };
     }
     case "intune-overview": return devicesModel(request, true);
+    case "intune-monitoring": return intuneMonitoringModel(request);
     case "devices": return devicesModel(request);
     case "device-compliance": return { ...(await devicesModel(request, true)), section: "device-compliance", title: "Device Compliance", description: "Compliance state and operating-system distribution for Intune managed devices." };
     case "device-configuration": return { ...(await intunePoliciesModel(request)), section: "device-configuration", title: "Device Configuration" };
