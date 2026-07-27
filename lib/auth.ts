@@ -49,8 +49,26 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async signIn({ user, account }) {
       if (account?.provider !== "azure-ad") return true;
-      const email = user.email?.trim().toLowerCase();
-      if (!email || !account.access_token) return "/?error=MicrosoftProfileUnavailable";
+      if (!account.access_token) return "/?error=MicrosoftTokenUnavailable";
+      let email = user.email?.trim().toLowerCase();
+      let displayName = user.name?.trim();
+      if (!email) {
+        const profileResponse = await fetch(
+          "https://graph.microsoft.com/v1.0/me?$select=displayName,mail,userPrincipalName",
+          { headers: { Authorization: `Bearer ${account.access_token}` }, cache: "no-store" },
+        );
+        const profile = await profileResponse.json() as {
+          displayName?: string;
+          mail?: string;
+          userPrincipalName?: string;
+        };
+        if (!profileResponse.ok) return "/?error=MicrosoftProfileUnavailable";
+        email = (profile.mail || profile.userPrincipalName)?.trim().toLowerCase();
+        displayName = profile.displayName?.trim() || displayName;
+      }
+      if (!email) return "/?error=MicrosoftEmailUnavailable";
+      user.email = email;
+      user.name = displayName || email;
       const platformUser = await db.appUser.findUnique({ where: { email } });
       if (platformUser) {
         if (platformUser.status !== "ACTIVE") return "/?error=AccountInactive";
@@ -82,14 +100,14 @@ export const authOptions: NextAuthOptions = {
 
       const refreshToken = account.refresh_token;
       const scopes = typeof account.scope === "string" ? account.scope.split(/\s+/).filter(Boolean) : [];
-      const displayName = microsoftOrganization.displayName?.trim() || "Microsoft 365 organization";
+      const organizationName = microsoftOrganization.displayName?.trim() || "Microsoft 365 organization";
       await db.$transaction(async (tx) => {
-        const organization = await tx.organization.create({ data: { name: displayName } });
+        const organization = await tx.organization.create({ data: { name: organizationName } });
         const owner = await tx.appUser.create({
           data: {
             organizationId: organization.id,
             email,
-            name: user.name?.trim() || email,
+            name: displayName || email,
             passwordHash: await hash(crypto.randomUUID(), 12),
             role: "OWNER",
             tenantScope: "ALL",
@@ -102,7 +120,7 @@ export const authOptions: NextAuthOptions = {
           data: {
             organizationId: organization.id,
             microsoftTenantId: microsoftOrganization.id,
-            displayName,
+            displayName: organizationName,
             primaryDomain: microsoftOrganization.verifiedDomains?.find((domain) => domain.isDefault)?.name,
             tenantType: microsoftOrganization.tenantType,
             country: microsoftOrganization.countryLetterCode,

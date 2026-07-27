@@ -25,6 +25,8 @@ export function LoginScreen() {
         InvitationRequired: "This tenant is already connected. Ask its Cloptyx administrator to invite your account.",
         AccountInactive: "This Cloptyx account is not active. Contact your administrator.",
         MicrosoftProfileUnavailable: "Microsoft did not return a usable work account profile.",
+        MicrosoftEmailUnavailable: "Your Microsoft work account does not expose an email address or user principal name.",
+        MicrosoftTokenUnavailable: "Microsoft did not issue a sign-in token. Please try again.",
         TenantProfileUnavailable: "Cloptyx could not read this Microsoft 365 organization.",
         TenantTokenUnavailable: "Microsoft did not issue tenant access. Try again and accept the requested access.",
         OAuthCallback: "Microsoft could not complete the sign-in callback. Check the configured redirect URL and secret.",
