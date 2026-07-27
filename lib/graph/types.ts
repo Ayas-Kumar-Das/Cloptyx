@@ -33,6 +33,16 @@ export type DashboardRow = {
   timestamp?: string;
   category?: string;
   correlationId?: string;
+  properties?: Record<string, unknown>;
+  raw?: Record<string, unknown>;
+  reference?: {
+    resource: string;
+    endpoint: string;
+    documentationUrl?: string;
+    portalUrl?: string;
+    apiVersion?: "v1.0" | "beta";
+    relatedResources?: string[];
+  };
 };
 
 export type ChartDatum = { name: string; value: number; color?: string };

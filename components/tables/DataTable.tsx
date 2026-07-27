@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Columns, DownloadSimple, SidebarSimple } from "@phosphor-icons/react/ssr";
+import { ArrowDown, ArrowSquareOut, ArrowUp, Check, Clipboard, Columns, DownloadSimple, SidebarSimple } from "@phosphor-icons/react/ssr";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { DashboardRow } from "@/lib/graph/types";
 import { SearchInput } from "@/components/forms/SearchInput";
@@ -45,6 +45,8 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
   const [visibleColumns, setVisibleColumns] = useState<ColumnKey[]>(["details", "category", "date", "status"]);
   const [selected, setSelected] = useState<DashboardRow | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("overview");
+  const [rawQuery, setRawQuery] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const statuses = useMemo(() => [...new Set(rows.map((row) => row.status).filter(Boolean))].sort(), [rows]);
   const filtered = useMemo(() => rows.filter((row) => {
@@ -63,7 +65,31 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
   useEffect(() => setPage(1), [deferredQuery, status, rows, pageSize]);
   function openDrawer(row: DashboardRow) {
     setDrawerTab("overview");
+    setRawQuery("");
+    setCopied(false);
     setSelected(row);
+  }
+
+  const rawJson = useMemo(() => selected ? JSON.stringify(selected.raw ?? selected, null, 2) : "", [selected]);
+  const filteredRawJson = useMemo(() => {
+    const needle = rawQuery.trim().toLowerCase();
+    if (!needle) return rawJson;
+    return rawJson.split("\n").filter((line) => line.toLowerCase().includes(needle)).join("\n") || "No JSON properties match this search.";
+  }, [rawJson, rawQuery]);
+
+  async function copyRawJson() {
+    await navigator.clipboard.writeText(rawJson);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  }
+
+  function downloadRawJson() {
+    const url = URL.createObjectURL(new Blob([rawJson], { type: "application/json" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${selected?.primary.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "record"}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   function changeSort(key: SortKey) {
@@ -129,9 +155,9 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
 
     <DetailsDrawer open={Boolean(selected)} title={selected?.primary ?? "Record details"} eyebrow="Record details" close={() => setSelected(null)}>{selected && <><div className="-mx-5 -mt-6 mb-6 overflow-x-auto border-b border-slate-200 px-5 dark:border-slate-700 sm:-mx-6 sm:px-6" role="tablist" aria-label="Record information">{(["overview", "details", "raw", "reference"] as DrawerTab[]).map((tab) => <button key={tab} role="tab" aria-selected={drawerTab === tab} onClick={() => setDrawerTab(tab)} className={`mr-5 whitespace-nowrap border-b-2 py-3 text-xs font-semibold capitalize ${drawerTab === tab ? "border-blue-600 text-blue-700 dark:text-blue-300" : "border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"}`}>{tab === "raw" ? "Raw data" : tab === "reference" ? "Microsoft reference" : tab}</button>)}</div>
         {drawerTab === "overview" && <div className="space-y-6"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Current status</p><div className="mt-3"><StatusChip value={selected.status} /></div></div><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Summary</p><p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700 dark:text-slate-300">{selected.secondary || "No summary was returned."}</p></div></div>}
-        {drawerTab === "details" && <dl className="grid gap-6 text-sm"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Category</dt><dd className="mt-2 text-slate-800 dark:text-slate-200">{selected.category ?? "Not reported"}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Date</dt><dd className="mt-2 text-slate-800 dark:text-slate-200">{validDate(selected.timestamp)?.toLocaleString() ?? "Not reported"}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Full description</dt><dd className="mt-2 whitespace-pre-wrap break-words leading-7 text-slate-700 dark:text-slate-300">{selected.secondary || "No additional details were returned."}</dd></div></dl>}
-        {drawerTab === "raw" && <dl className="space-y-5 text-sm"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Record ID</dt><dd className="mt-2 break-all font-mono text-xs">{selected.id}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Timestamp</dt><dd className="mt-2 break-all font-mono text-xs">{selected.timestamp ?? "Not returned"}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Correlation ID</dt><dd className="mt-2 break-all font-mono text-xs">{selected.correlationId ?? "Not returned"}</dd></div></dl>}
-        {drawerTab === "reference" && <div className="text-sm leading-7 text-slate-600 dark:text-slate-300"><p>This record is normalized from the Microsoft Graph response used by this module.</p><p className="mt-4">Use the record and correlation identifiers when investigating the corresponding resource in Microsoft administration portals.</p></div>}
+        {drawerTab === "details" && <div className="space-y-6"><dl className="grid gap-6 text-sm"><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Category</dt><dd className="mt-2 text-slate-800 dark:text-slate-200">{selected.category ?? "Not reported"}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Date</dt><dd className="mt-2 text-slate-800 dark:text-slate-200">{validDate(selected.timestamp)?.toLocaleString() ?? "Not reported"}</dd></div><div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Full description</dt><dd className="mt-2 whitespace-pre-wrap break-words leading-7 text-slate-700 dark:text-slate-300">{selected.secondary || "No additional details were returned."}</dd></div></dl>{selected.properties && <dl className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">{Object.entries(selected.properties).map(([key, value]) => <div key={key} className="grid gap-1 px-4 py-3 sm:grid-cols-[180px_1fr]"><dt className="break-words text-xs font-semibold text-[var(--text-muted)]">{key}</dt><dd className="min-w-0 break-words text-sm text-[var(--text-strong)]">{typeof value === "object" ? <pre className="overflow-x-auto whitespace-pre-wrap font-mono text-xs">{JSON.stringify(value, null, 2)}</pre> : String(value)}</dd></div>)}</dl>}</div>}
+        {drawerTab === "raw" && <div className="space-y-3"><div className="flex flex-col gap-2 sm:flex-row"><SearchInput value={rawQuery} onChange={setRawQuery} placeholder="Search JSON properties" label="Search raw JSON" className="flex-1" /><button type="button" onClick={copyRawJson} className="flex h-10 items-center justify-center gap-2 rounded-md border border-[var(--border)] px-3 text-xs font-semibold hover:bg-[var(--surface-muted)]">{copied ? <Check className="size-4" /> : <Clipboard className="size-4" />}{copied ? "Copied" : "Copy"}</button><button type="button" onClick={downloadRawJson} className="flex h-10 items-center justify-center gap-2 rounded-md border border-[var(--border)] px-3 text-xs font-semibold hover:bg-[var(--surface-muted)]"><DownloadSimple className="size-4" />JSON</button></div><pre className="max-h-[65dvh] overflow-auto rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] p-4 font-mono text-xs leading-6 text-[var(--text)]">{filteredRawJson}</pre></div>}
+        {drawerTab === "reference" && <div className="space-y-5 text-sm leading-7 text-slate-600 dark:text-slate-300">{selected.reference ? <><dl className="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]"><div className="p-4"><dt className="text-xs font-semibold uppercase text-[var(--text-muted)]">Graph resource</dt><dd className="mt-1 text-[var(--text-strong)]">{selected.reference.resource}</dd></div><div className="p-4"><dt className="text-xs font-semibold uppercase text-[var(--text-muted)]">Endpoint</dt><dd className="mt-1 break-all font-mono text-xs text-[var(--text-strong)]">{selected.reference.apiVersion} {selected.reference.endpoint}</dd></div><div className="p-4"><dt className="text-xs font-semibold uppercase text-[var(--text-muted)]">Object ID</dt><dd className="mt-1 break-all font-mono text-xs text-[var(--text-strong)]">{selected.id}</dd></div></dl><div className="flex flex-wrap gap-2">{selected.reference.documentationUrl && <a href={selected.reference.documentationUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-md bg-[var(--accent-soft)] px-3 py-2 font-semibold text-[var(--accent)]">Microsoft Graph documentation<ArrowSquareOut className="size-4" /></a>}{selected.reference.portalUrl && <a href={selected.reference.portalUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-2 font-semibold text-[var(--text-strong)]">Open Microsoft portal<ArrowSquareOut className="size-4" /></a>}</div></> : <p>No Microsoft resource reference was returned for this record.</p>}</div>}
     </>}</DetailsDrawer>
   </>;
 }

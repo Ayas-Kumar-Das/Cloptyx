@@ -3,8 +3,8 @@ import type { ChartDatum, ComplianceControl, ComplianceFramework, DashboardRow, 
 import { getCurrentUser, getOrganizations } from "./services/organization";
 import { getGroups, getUsers } from "./services/identity";
 import { getDomains, getSubscribedSkus } from "./services/governance";
-import { getCompliancePolicies, getDeviceConfigurations, getDirectoryDevices, getManagedDevices } from "./services/devices";
-import { getConditionalAccessPolicies } from "./services/access";
+import { getAutopilotProfiles, getCompliancePolicies, getConfigurationPolicies, getDeviceConfigurations, getDirectoryDevices, getDriverUpdateProfiles, getEndpointSecurityIntents, getEnrollmentConfigurations, getFeatureUpdateProfiles, getManagedDevices, getPowerShellScripts, getQualityUpdateProfiles, getRemediationScripts, getSecurityBaselineIntents, getSecurityBaselineTemplates, getShellScripts, getUpdateRings, type IntunePolicy } from "./services/devices";
+import { getAccessPackageCatalogs, getAccessPackages, getAccessReviews, getAuthenticationStrengths, getConditionalAccessPolicies, getNamedLocations, type AccessObject } from "./services/access";
 import { getDirectoryAudits } from "./services/activity";
 import { getSecureScoreControls, getSecureScores } from "./services/security";
 import { getAppRegistrations, getIntuneApplications, getServicePrincipals } from "./services/applications";
@@ -50,6 +50,61 @@ function empty(section: string, title: string, description: string, fetchedAt: s
 function dedupeRows(rows: DashboardRow[]) {
   const seen = new Set<string>();
   return rows.filter((row) => !seen.has(row.id) && Boolean(seen.add(row.id)));
+}
+
+const graphDocs = "https://learn.microsoft.com/graph/api/resources";
+const intunePortal = "https://intune.microsoft.com";
+const entraPortal = "https://entra.microsoft.com";
+const compactObject = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null && item !== undefined && item !== ""));
+const arrayLength = (value: unknown) => Array.isArray(value) ? value.length : 0;
+const stringValue = (value: unknown, fallback = "Not reported") => typeof value === "string" && value.trim() ? value : fallback;
+const displayType = (value: unknown) => stringValue(value, "Microsoft Graph resource").split(".").pop()?.replace(/([a-z])([A-Z])/g, "$1 $2") ?? "Microsoft Graph resource";
+
+function technicalRow(
+  item: Record<string, unknown> & { id: string },
+  options: { kind: string; endpoint: string; docs: string; portal: string; apiVersion?: "v1.0" | "beta"; status?: string; detail?: string },
+): DashboardRow {
+  const name = stringValue(item.displayName ?? item.deviceName ?? item.name, "Unnamed resource");
+  const modified = item.lastModifiedDateTime ?? item.modifiedDateTime ?? item.createdDateTime;
+  return {
+    id: item.id,
+    primary: name,
+    secondary: options.detail ?? `${options.kind} | Modified ${dateText(typeof modified === "string" ? modified : undefined)}`,
+    status: options.status ?? stringValue(item.state ?? item.complianceState ?? item.assignmentType, options.kind),
+    timestamp: typeof modified === "string" ? modified : undefined,
+    category: options.kind,
+    properties: compactObject(item),
+    raw: item,
+    reference: {
+      resource: displayType(item["@odata.type"] ?? options.kind),
+      endpoint: options.endpoint,
+      documentationUrl: options.docs,
+      portalUrl: options.portal,
+      apiVersion: options.apiVersion ?? "v1.0",
+    },
+  };
+}
+
+async function accessCollectionModel(
+  section: string,
+  title: string,
+  description: string,
+  loader: (request: NextRequest) => ReturnType<typeof getAuthenticationStrengths>,
+  endpoint: string,
+  docs: string,
+  request: NextRequest,
+): Promise<DashboardSectionModel> {
+  const result = await loader(request);
+  if (!result.ok) return failed(section, title, result.error);
+  const items = result.data.items;
+  if (!items.length) return empty(section, title, description, result.fetchedAt);
+  const rows = items.map((item) => technicalRow(item, { kind: title, endpoint, docs, portal: entraPortal }));
+  return {
+    section, title, description, source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt,
+    metrics: [metric("total", `Total ${title.toLowerCase()}`, items.length), metric("modified", "With modification date", items.filter((item) => item.modifiedDateTime).length)],
+    rows,
+    charts: { donut: { title: `${title} inventory`, data: [chart(title, items.length)] } },
+  };
 }
 
 async function usersModel(request: NextRequest, guestsOnly = false): Promise<DashboardSectionModel> {
@@ -155,7 +210,19 @@ async function conditionalAccessModel(request: NextRequest): Promise<DashboardSe
   const enabled = policies.filter((policy) => policy.state === "enabled").length;
   const reportOnly = policies.filter((policy) => policy.state === "enabledForReportingButNotEnforced").length;
   const requires = (control: string) => policies.filter((policy) => policy.grantControls?.builtInControls?.includes(control)).length;
-  return { section: "conditional-access", title: "Conditional Access", description: "Microsoft Entra Conditional Access policy configuration only.", source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt, metrics: [metric("total", "Total policies", policies.length), metric("enabled", "Enabled", enabled), metric("disabled", "Disabled", policies.filter((policy) => policy.state === "disabled").length), metric("report", "Report-only", reportOnly), metric("mfa", "Require MFA", requires("mfa")), metric("device", "Require compliant device", requires("compliantDevice"))], rows: policies.map((policy) => ({ id: policy.id, primary: policy.displayName ?? "Unnamed policy", secondary: `${policy.conditions?.users?.includeUsers?.includes("All") ? "All users" : `${policy.conditions?.users?.includeUsers?.length ?? 0} user targets`} - ${policy.grantControls?.builtInControls?.join(", ") || "No grant control"} - Modified ${dateText(policy.modifiedDateTime)}`, status: policy.state ?? "unknown", timestamp: policy.modifiedDateTime })), charts: { donut: { title: "Policy state", data: [chart("Enabled", enabled, "#059669"), chart("Report-only", reportOnly, "#d97706"), chart("Disabled", policies.length - enabled - reportOnly, "#bdd8e9")] }, bar: { title: "Control coverage", data: [chart("MFA", requires("mfa")), chart("Compliant device", requires("compliantDevice")), chart("Block", requires("block"))] } } };
+  return { section: "conditional-access", title: "Conditional Access", description: "Microsoft Entra Conditional Access policies, assignments, conditions, grant controls, and session controls.", source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt, metrics: [metric("total", "Total policies", policies.length), metric("enabled", "Enabled", enabled), metric("disabled", "Disabled", policies.filter((policy) => policy.state === "disabled").length), metric("report", "Report-only", reportOnly), metric("mfa", "Require MFA", requires("mfa")), metric("device", "Require compliant device", requires("compliantDevice"))], rows: policies.map((policy) => technicalRow(policy, {
+    kind: "Conditional Access policy",
+    endpoint: `/identity/conditionalAccess/policies/${policy.id}`,
+    docs: `${graphDocs}/conditionalaccesspolicy`,
+    portal: "https://entra.microsoft.com/#view/Microsoft_AAD_ConditionalAccess/ConditionalAccessBlade/~/Policies",
+    status: policy.state ?? "unknown",
+    detail: [
+      policy.conditions?.users?.includeUsers?.includes("All") ? "All users" : `${arrayLength(policy.conditions?.users?.includeUsers)} included users`,
+      `${arrayLength(policy.conditions?.users?.includeGroups)} included groups`,
+      `${arrayLength(policy.conditions?.applications?.includeApplications)} cloud apps`,
+      policy.grantControls?.builtInControls?.join(", ") || "No grant control",
+    ].join(" | "),
+  })), charts: { donut: { title: "Policy state", data: [chart("Enabled", enabled, "#059669"), chart("Report-only", reportOnly, "#d97706"), chart("Disabled", policies.length - enabled - reportOnly, "#bdd8e9")] }, bar: { title: "Control coverage", data: [chart("MFA", requires("mfa")), chart("Compliant device", requires("compliantDevice")), chart("Block", requires("block"))] } } };
 }
 
 async function devicesModel(request: NextRequest, overview = false): Promise<DashboardSectionModel> {
@@ -172,7 +239,21 @@ async function devicesModel(request: NextRequest, overview = false): Promise<Das
   const unknown = managed.length - compliant - noncompliant;
   const osCounts = new Map<string, number>();
   managed.forEach((device) => osCounts.set(device.operatingSystem ?? "Unknown", (osCounts.get(device.operatingSystem ?? "Unknown") ?? 0) + 1));
-  const rows: DashboardRow[] = managed.length ? managed.map((device) => ({ id: device.id, primary: device.deviceName ?? "Unnamed device", secondary: `${device.userDisplayName ?? "No primary user"} - ${device.operatingSystem ?? "Unknown OS"} ${device.osVersion ?? ""} - ${device.managedDeviceOwnerType ?? "Unknown ownership"} - Last sync ${dateText(device.lastSyncDateTime)}`, status: device.complianceState ?? "unknown", timestamp: device.lastSyncDateTime })) : directory.map((device) => ({ id: device.id, primary: device.displayName ?? "Unnamed device", secondary: `${device.operatingSystem ?? "Unknown OS"} ${device.operatingSystemVersion ?? ""} - ${device.trustType ?? "Unknown join"} - Last sign-in ${dateText(device.approximateLastSignInDateTime)}`, status: device.accountEnabled === false ? "Disabled" : "Enabled", timestamp: device.approximateLastSignInDateTime }));
+  const rows: DashboardRow[] = managed.length ? managed.map((device) => technicalRow(device, {
+    kind: "Managed device",
+    endpoint: `/deviceManagement/managedDevices/${device.id}`,
+    docs: `${graphDocs}/intune-devices-manageddevice`,
+    portal: `${intunePortal}/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview`,
+    status: device.complianceState ?? "unknown",
+    detail: `${device.userDisplayName ?? "No primary user"} | ${device.operatingSystem ?? "Unknown OS"} ${device.osVersion ?? ""} | ${device.managedDeviceOwnerType ?? "Unknown ownership"} | ${device.manufacturer ?? ""} ${device.model ?? ""} | Last sync ${dateText(device.lastSyncDateTime)}`,
+  })) : directory.map((device) => technicalRow(device, {
+    kind: "Entra device",
+    endpoint: `/devices/${device.id}`,
+    docs: `${graphDocs}/device`,
+    portal: `${entraPortal}/#view/Microsoft_AAD_Devices/DevicesMenuBlade/~/Devices`,
+    status: device.accountEnabled === false ? "Disabled" : "Enabled",
+    detail: `${device.operatingSystem ?? "Unknown OS"} ${device.operatingSystemVersion ?? ""} | ${device.trustType ?? "Unknown join"} | Last sign-in ${dateText(device.approximateLastSignInDateTime)}`,
+  }));
   const section = overview ? "intune-overview" : "devices";
   const title = overview ? "Intune Overview" : "Devices";
   if (!rows.length) return empty(section, title, overview ? "Microsoft Intune managed device posture." : "Entra and Intune device inventory.", managedResult.ok ? managedResult.fetchedAt : directoryResult.ok ? directoryResult.fetchedAt : now());
@@ -180,18 +261,107 @@ async function devicesModel(request: NextRequest, overview = false): Promise<Das
 }
 
 async function intunePoliciesModel(request: NextRequest, baselines = false): Promise<DashboardSectionModel> {
-  const [configurationResult, complianceResult] = await Promise.all([
+  if (baselines) return securityBaselinesModel(request);
+  const [legacyResult, settingsResult, complianceResult] = await Promise.all([
     getDeviceConfigurations(request),
+    getConfigurationPolicies(request),
     getCompliancePolicies(request),
   ]);
-  if (!configurationResult.ok) return failed(baselines ? "security-baselines" : "compliance-policies", baselines ? "Security Baselines" : "Intune Policies", configurationResult.error);
+  if (!legacyResult.ok && !settingsResult.ok) return failed("compliance-policies", "Intune Policies", legacyResult.ok ? settingsResult.error : legacyResult.error);
   const compliance = complianceResult.ok ? complianceResult.data.items : [];
-  const configs = configurationResult.data.items;
+  const configs = [...(legacyResult.ok ? legacyResult.data.items : []), ...(settingsResult.ok ? settingsResult.data.items : [])];
   const all = [...configs.map((item) => ({ ...item, kind: "Configuration" })), ...compliance.map((item) => ({ ...item, kind: "Compliance" }))];
-  const section = baselines ? "security-baselines" : "compliance-policies";
-  const title = baselines ? "Security Baselines" : "Intune Policies";
-  if (!all.length) return empty(section, title, "Microsoft Intune policy inventory.", configurationResult.fetchedAt);
-  return { section, title, description: baselines ? "Intune configuration inventory available for security baseline assessment." : "Intune compliance policies and device configuration profiles.", source: "Microsoft Graph", state: "ready", fetchedAt: configurationResult.fetchedAt, metrics: [metric("configuration", "Configuration profiles", configs.length), metric("compliance", "Compliance policies", complianceResult.ok ? compliance.length : null), metric("total", "Total policies", all.length)], rows: all.map((item) => ({ id: `${item.kind}-${item.id}`, primary: item.displayName ?? "Unnamed policy", secondary: `${item.kind} - Modified ${dateText(item.lastModifiedDateTime)}`, status: item.kind, timestamp: item.lastModifiedDateTime })), charts: { donut: { title: "Policy types", data: [chart("Configuration", configs.length, "#0a4174"), chart("Compliance", compliance.length, "#49769f")] } } };
+  const section = "compliance-policies";
+  const title = "Intune Policies";
+  const fetchedAt = legacyResult.ok ? legacyResult.fetchedAt : settingsResult.ok ? settingsResult.fetchedAt : now();
+  if (!all.length) return empty(section, title, "Microsoft Intune policy inventory.", fetchedAt);
+  return { section, title, description: "Intune compliance policies, legacy device configurations, and settings catalog policies.", source: "Microsoft Graph", state: "ready", fetchedAt, metrics: [metric("configuration", "Configuration profiles", configs.length), metric("compliance", "Compliance policies", complianceResult.ok ? compliance.length : null), metric("total", "Total policies", all.length)], rows: all.map((item) => technicalRow(item, { kind: item.kind, endpoint: item.kind === "Compliance" ? `/deviceManagement/deviceCompliancePolicies/${item.id}` : `/deviceManagement/configurationPolicies/${item.id}`, docs: item.kind === "Compliance" ? `${graphDocs}/intune-deviceconfig-devicecompliancepolicy` : `${graphDocs}/intune-deviceconfig-deviceconfiguration`, portal: `${intunePortal}/#view/Microsoft_Intune_DeviceSettings/DevicesMenu/~/configuration`, status: item.kind })), charts: { donut: { title: "Policy types", data: [chart("Configuration", configs.length, "#0a4174"), chart("Compliance", compliance.length, "#49769f")] } } };
+}
+
+async function securityBaselinesModel(request: NextRequest): Promise<DashboardSectionModel> {
+  const [intentResult, templateResult] = await Promise.all([getSecurityBaselineIntents(request), getSecurityBaselineTemplates(request)]);
+  if (!intentResult.ok && !templateResult.ok) return failed("security-baselines", "Security Baselines", intentResult.error);
+  const templates = templateResult.ok ? templateResult.data.items.filter((item) => /baseline/i.test(`${item.displayName ?? ""} ${item["@odata.type"] ?? ""}`)) : [];
+  const templateIds = new Set(templates.map((item) => item.id));
+  const intents = intentResult.ok ? intentResult.data.items.filter((item) => {
+    const templateId = typeof item.templateId === "string" ? item.templateId : "";
+    return templateIds.has(templateId) || /baseline/i.test(`${item.displayName ?? ""} ${item.description ?? ""}`);
+  }) : [];
+  const fetchedAt = intentResult.ok ? intentResult.fetchedAt : templateResult.ok ? templateResult.fetchedAt : now();
+  const rows = intents.map((item) => technicalRow(item, {
+    kind: "Deployed security baseline",
+    endpoint: `/deviceManagement/intents/${item.id}`,
+    docs: `${graphDocs}/intune-deviceintent-deviceManagementIntent`,
+    portal: `${intunePortal}/#view/Microsoft_Intune_Workflows/SecurityManagementMenu/~/securityBaselines`,
+    apiVersion: "beta",
+    status: "Deployed",
+    detail: `${stringValue(item.description, "No description")} | Template ${stringValue(item.templateId)}`,
+  }));
+  if (!rows.length && !templates.length) return empty("security-baselines", "Security Baselines", "Deployed Intune security baseline intents and Microsoft baseline templates.", fetchedAt);
+  return {
+    section: "security-baselines", title: "Security Baselines", description: "Independent inventory of deployed Intune security baseline intents and baseline templates.", source: "Microsoft Graph", state: "ready", fetchedAt,
+    metrics: [metric("deployed", "Deployed baselines", intents.length), metric("templates", "Baseline templates", templates.length), metric("versions", "Template versions", new Set(templates.map((item) => item.version).filter(Boolean)).size)],
+    rows,
+    charts: { donut: { title: "Baseline inventory", data: [chart("Deployed", intents.length), chart("Available templates", templates.length)] } },
+  };
+}
+
+async function scriptsModel(request: NextRequest): Promise<DashboardSectionModel> {
+  const [powerShell, shell, remediation] = await Promise.all([getPowerShellScripts(request), getShellScripts(request), getRemediationScripts(request)]);
+  const successful = [powerShell, shell, remediation].filter((result) => result.ok);
+  if (!successful.length) {
+    if (!powerShell.ok) return failed("scripts-remediations", "Scripts and Remediations", powerShell.error);
+    if (!shell.ok) return failed("scripts-remediations", "Scripts and Remediations", shell.error);
+    if (!remediation.ok) return failed("scripts-remediations", "Scripts and Remediations", remediation.error);
+  }
+  const collections: Array<{ label: string; endpoint: string; items: IntunePolicy[] }> = [
+    { label: "PowerShell script", endpoint: "/deviceManagement/deviceManagementScripts", items: powerShell.ok ? powerShell.data.items : [] },
+    { label: "Shell script", endpoint: "/deviceManagement/deviceShellScripts", items: shell.ok ? shell.data.items : [] },
+    { label: "Remediation package", endpoint: "/deviceManagement/deviceHealthScripts", items: remediation.ok ? remediation.data.items : [] },
+  ];
+  const rows = collections.flatMap((collection) => collection.items.map((item) => technicalRow(item, { kind: collection.label, endpoint: `${collection.endpoint}/${item.id}`, docs: `${graphDocs}/intune-devices-devicemanagementscript`, portal: `${intunePortal}/#view/Microsoft_Intune_DeviceSettings/DevicesMenu/~/scripts`, apiVersion: "beta" })));
+  const fetchedAt = successful[0].ok ? successful[0].fetchedAt : now();
+  if (!rows.length) return empty("scripts-remediations", "Scripts and Remediations", "PowerShell, shell, and proactive remediation packages.", fetchedAt);
+  return { section: "scripts-remediations", title: "Scripts and Remediations", description: "Intune PowerShell scripts, shell scripts, and proactive remediation packages.", source: "Microsoft Graph", state: "ready", fetchedAt, metrics: collections.map((collection) => metric(collection.label, `${collection.label}s`, collection.items.length)), rows, charts: { donut: { title: "Automation types", data: collections.map((collection) => chart(collection.label, collection.items.length)) } } };
+}
+
+async function windowsUpdatesModel(request: NextRequest): Promise<DashboardSectionModel> {
+  const [rings, features, quality, drivers] = await Promise.all([getUpdateRings(request), getFeatureUpdateProfiles(request), getQualityUpdateProfiles(request), getDriverUpdateProfiles(request)]);
+  const results = [rings, features, quality, drivers];
+  const firstFailure = results.find((result) => !result.ok);
+  if (results.every((result) => !result.ok) && firstFailure && !firstFailure.ok) return failed("windows-updates", "Windows Updates", firstFailure.error);
+  const groups: Array<{ label: string; endpoint: string; items: IntunePolicy[]; apiVersion?: "beta" }> = [
+    { label: "Update ring", endpoint: "/deviceManagement/deviceConfigurations", items: rings.ok ? rings.data.items : [] },
+    { label: "Feature update", endpoint: "/deviceManagement/windowsFeatureUpdateProfiles", items: features.ok ? features.data.items : [], apiVersion: "beta" },
+    { label: "Quality update", endpoint: "/deviceManagement/windowsQualityUpdateProfiles", items: quality.ok ? quality.data.items : [], apiVersion: "beta" },
+    { label: "Driver update", endpoint: "/deviceManagement/windowsDriverUpdateProfiles", items: drivers.ok ? drivers.data.items : [], apiVersion: "beta" },
+  ];
+  const rows = groups.flatMap((group) => group.items.map((item) => technicalRow(item, { kind: group.label, endpoint: `${group.endpoint}/${item.id}`, docs: `${graphDocs}/intune-deviceconfig-windowsupdateforbusinessconfiguration`, portal: `${intunePortal}/#view/Microsoft_Intune_DeviceSettings/DevicesMenu/~/windows10UpdateRings`, apiVersion: group.apiVersion })));
+  const fetchedAt = results.find((result) => result.ok)?.fetchedAt ?? now();
+  if (!rows.length) return empty("windows-updates", "Windows Updates", "Update rings, feature, quality, and driver update policies.", fetchedAt);
+  return { section: "windows-updates", title: "Windows Updates", description: "Intune update rings and Windows feature, quality, and driver update policies.", source: "Microsoft Graph", state: "ready", fetchedAt, metrics: groups.map((group) => metric(group.label, `${group.label}s`, group.items.length)), rows, charts: { bar: { title: "Update policy types", data: groups.map((group) => chart(group.label, group.items.length)) } } };
+}
+
+async function enrollmentModel(request: NextRequest): Promise<DashboardSectionModel> {
+  const [configurations, autopilot] = await Promise.all([getEnrollmentConfigurations(request), getAutopilotProfiles(request)]);
+  if (!configurations.ok && !autopilot.ok) return failed("enrollment", "Enrollment", configurations.error);
+  const groups = [
+    { label: "Enrollment configuration", endpoint: "/deviceManagement/deviceEnrollmentConfigurations", items: configurations.ok ? configurations.data.items : [] },
+    { label: "Windows Autopilot profile", endpoint: "/deviceManagement/windowsAutopilotDeploymentProfiles", items: autopilot.ok ? autopilot.data.items : [] },
+  ];
+  const rows = groups.flatMap((group) => group.items.map((item) => technicalRow(item, { kind: group.label, endpoint: `${group.endpoint}/${item.id}`, docs: `${graphDocs}/intune-onboarding-deviceenrollmentconfiguration`, portal: `${intunePortal}/#view/Microsoft_Intune_DeviceSettings/DevicesMenu/~/enrollment` })));
+  const fetchedAt = configurations.ok ? configurations.fetchedAt : autopilot.ok ? autopilot.fetchedAt : now();
+  if (!rows.length) return empty("enrollment", "Enrollment", "Enrollment restrictions, status configurations, and Windows Autopilot profiles.", fetchedAt);
+  return { section: "enrollment", title: "Enrollment", description: "Enrollment configurations, restrictions, status pages, and Windows Autopilot deployment profiles.", source: "Microsoft Graph", state: "ready", fetchedAt, metrics: groups.map((group) => metric(group.label, `${group.label}s`, group.items.length)), rows, charts: { donut: { title: "Enrollment resources", data: groups.map((group) => chart(group.label, group.items.length)) } } };
+}
+
+async function endpointSecurityModel(request: NextRequest): Promise<DashboardSectionModel> {
+  const result = await getEndpointSecurityIntents(request);
+  if (!result.ok) return failed("endpoint-security", "Endpoint Security", result.error);
+  const items = result.data.items.filter((item) => !/baseline/i.test(`${item.displayName ?? ""} ${item.description ?? ""}`));
+  if (!items.length) return empty("endpoint-security", "Endpoint Security", "Endpoint security intents for antivirus, encryption, firewall, attack surface reduction, and account protection.", result.fetchedAt);
+  const rows = items.map((item) => technicalRow(item, { kind: "Endpoint security policy", endpoint: `/deviceManagement/intents/${item.id}`, docs: `${graphDocs}/intune-deviceintent-deviceManagementIntent`, portal: `${intunePortal}/#view/Microsoft_Intune_Workflows/SecurityManagementMenu/~/endpointSecurity`, apiVersion: "beta" }));
+  return { section: "endpoint-security", title: "Endpoint Security", description: "Intune endpoint security policies separated from security baseline deployments.", source: "Microsoft Graph", state: "ready", fetchedAt: result.fetchedAt, metrics: [metric("policies", "Security policies", items.length), metric("assigned", "Policies with assignments", items.filter((item) => arrayLength(item.assignments) > 0).length)], rows, charts: { donut: { title: "Endpoint security inventory", data: [chart("Policies", items.length)] } } };
 }
 
 async function applicationsModel(request: NextRequest): Promise<DashboardSectionModel> {
@@ -555,12 +725,31 @@ export async function loadDashboardSection(request: NextRequest, section: string
     case "critical-findings": return secureScoreModel(request, "critical-findings");
     case "recommendations": return secureScoreModel(request, "recommendations");
     case "conditional-access": return conditionalAccessModel(request);
+    case "authentication-strengths": return accessCollectionModel("authentication-strengths", "Authentication Strengths", "Authentication strength policies and allowed authentication method combinations.", getAuthenticationStrengths, "/policies/authenticationStrengthPolicies", `${graphDocs}/authenticationstrengthpolicy`, request);
+    case "named-locations": return accessCollectionModel("named-locations", "Named Locations", "Conditional Access country and IP-based named locations.", getNamedLocations, "/identity/conditionalAccess/namedLocations", `${graphDocs}/namedlocation`, request);
+    case "access-reviews": return accessCollectionModel("access-reviews", "Access Reviews", "Microsoft Entra access review definitions, schedules, reviewers, and status.", getAccessReviews, "/identityGovernance/accessReviews/definitions", `${graphDocs}/accessreviewsv2-overview`, request);
+    case "entitlement-management": {
+      const [catalogs, packages] = await Promise.all([getAccessPackageCatalogs(request), getAccessPackages(request)]);
+      if (!catalogs.ok && !packages.ok) return failed(section, "Entitlement Management", catalogs.error);
+      const rows = [
+        ...(catalogs.ok ? catalogs.data.items.map((item: AccessObject) => technicalRow(item, { kind: "Catalog", endpoint: `/identityGovernance/entitlementManagement/catalogs/${item.id}`, docs: `${graphDocs}/accesspackagecatalog`, portal: `${entraPortal}/#view/Microsoft_AAD_ERM/DashboardBlade/~/elmEntitlementManagement` })) : []),
+        ...(packages.ok ? packages.data.items.map((item: AccessObject) => technicalRow(item, { kind: "Access package", endpoint: `/identityGovernance/entitlementManagement/accessPackages/${item.id}`, docs: `${graphDocs}/accesspackage`, portal: `${entraPortal}/#view/Microsoft_AAD_ERM/DashboardBlade/~/elmEntitlementManagement` })) : []),
+      ];
+      const fetchedAt = catalogs.ok ? catalogs.fetchedAt : packages.ok ? packages.fetchedAt : now();
+      if (!rows.length) return empty(section, "Entitlement Management", "Access package catalogs and access packages.", fetchedAt);
+      return { section, title: "Entitlement Management", description: "Microsoft Entra entitlement management catalogs and access packages.", source: "Microsoft Graph", state: "ready", fetchedAt, metrics: [metric("catalogs", "Catalogs", catalogs.ok ? catalogs.data.count : null), metric("packages", "Access packages", packages.ok ? packages.data.count : null)], rows, charts: { donut: { title: "Entitlement resources", data: [chart("Catalogs", catalogs.ok ? catalogs.data.count : 0), chart("Access packages", packages.ok ? packages.data.count : 0)] } } };
+    }
     case "intune-overview": return devicesModel(request, true);
     case "devices": return devicesModel(request);
     case "device-compliance": return { ...(await devicesModel(request, true)), section: "device-compliance", title: "Device Compliance", description: "Compliance state and operating-system distribution for Intune managed devices." };
     case "device-configuration": return { ...(await intunePoliciesModel(request)), section: "device-configuration", title: "Device Configuration" };
     case "compliance-policies": return intunePoliciesModel(request);
     case "security-baselines": return intunePoliciesModel(request, true);
+    case "scripts-remediations": return scriptsModel(request);
+    case "endpoint-security": return endpointSecurityModel(request);
+    case "windows-updates":
+    case "update-rings": return windowsUpdatesModel(request);
+    case "enrollment": return enrollmentModel(request);
     case "intune-applications": return intuneApplicationsModel(request);
     case "users": return usersModel(request);
     case "guest-users": return usersModel(request, true);

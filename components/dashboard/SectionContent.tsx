@@ -75,7 +75,7 @@ export function SectionContent({ model }: { model: DashboardSectionModel }) {
   const activity = ["audit-logs", "recent-activity", "notifications"].includes(model.section);
   const security = ["secure-score", "executive-summary"].includes(model.section);
   const overview = model.section === "overview";
-  const policy = ["conditional-access", "device-configuration", "security-baselines"].includes(model.section);
+  const policy = ["conditional-access", "authentication-strengths", "named-locations", "access-reviews", "entitlement-management", "device-configuration", "compliance-policies", "security-baselines", "scripts-remediations", "endpoint-security", "windows-updates", "update-rings", "enrollment"].includes(model.section);
   const inventory = ["users", "guest-users", "devices", "applications", "service-principals", "app-registrations", "app-credentials", "licenses", "groups", "domains", "intune-applications"].includes(model.section);
 
   if (overview) return <OverviewContent model={model} />;
