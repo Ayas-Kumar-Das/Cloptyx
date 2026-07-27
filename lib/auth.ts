@@ -1,10 +1,11 @@
-import { compare } from "bcryptjs";
+import { compare, hash } from "bcryptjs";
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import AzureADProvider from "next-auth/providers/azure-ad";
 import { db } from "@/lib/db";
 import { clearRateLimit, rateLimit } from "@/lib/rate-limit";
 import { initialLoginScopes } from "@/lib/permissions/catalog";
+import { encryptSecret } from "@/lib/security/crypto";
 
 function configured(value: string | undefined) {
   return Boolean(value && !value.startsWith("PASTE_"));
@@ -49,10 +50,72 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user, account }) {
       if (account?.provider !== "azure-ad") return true;
       const email = user.email?.trim().toLowerCase();
-      if (!email) return false;
+      if (!email || !account.access_token) return "/?error=MicrosoftProfileUnavailable";
       const platformUser = await db.appUser.findUnique({ where: { email } });
-      if (!platformUser || platformUser.status !== "ACTIVE") return false;
-      await db.appUser.update({ where: { id: platformUser.id }, data: { lastLoginAt: new Date() } });
+      if (platformUser) {
+        if (platformUser.status !== "ACTIVE") return "/?error=AccountInactive";
+        await db.appUser.update({ where: { id: platformUser.id }, data: { lastLoginAt: new Date() } });
+        return true;
+      }
+
+      const response = await fetch(
+        "https://graph.microsoft.com/v1.0/organization?$select=id,displayName,countryLetterCode,tenantType,verifiedDomains",
+        { headers: { Authorization: `Bearer ${account.access_token}` }, cache: "no-store" },
+      );
+      const payload = await response.json() as {
+        value?: Array<{
+          id: string;
+          displayName?: string;
+          countryLetterCode?: string;
+          tenantType?: string;
+          verifiedDomains?: Array<{ name: string; isDefault?: boolean }>;
+        }>;
+      };
+      const microsoftOrganization = payload.value?.[0];
+      if (!response.ok || !microsoftOrganization?.id) return "/?error=TenantProfileUnavailable";
+
+      const connectedTenant = await db.tenant.findUnique({
+        where: { microsoftTenantId: microsoftOrganization.id },
+      });
+      if (connectedTenant) return "/?error=InvitationRequired";
+      if (!account.refresh_token) return "/?error=TenantTokenUnavailable";
+
+      const refreshToken = account.refresh_token;
+      const scopes = typeof account.scope === "string" ? account.scope.split(/\s+/).filter(Boolean) : [];
+      const displayName = microsoftOrganization.displayName?.trim() || "Microsoft 365 organization";
+      await db.$transaction(async (tx) => {
+        const organization = await tx.organization.create({ data: { name: displayName } });
+        const owner = await tx.appUser.create({
+          data: {
+            organizationId: organization.id,
+            email,
+            name: user.name?.trim() || email,
+            passwordHash: await hash(crypto.randomUUID(), 12),
+            role: "OWNER",
+            tenantScope: "ALL",
+            status: "ACTIVE",
+            emailVerified: new Date(),
+            lastLoginAt: new Date(),
+          },
+        });
+        const tenant = await tx.tenant.create({
+          data: {
+            organizationId: organization.id,
+            microsoftTenantId: microsoftOrganization.id,
+            displayName,
+            primaryDomain: microsoftOrganization.verifiedDomains?.find((domain) => domain.isDefault)?.name,
+            tenantType: microsoftOrganization.tenantType,
+            country: microsoftOrganization.countryLetterCode,
+            lastConsentAt: new Date(),
+            consentVersion: 0,
+            grantedScopes: scopes,
+            permissionStatus: "needs_attention",
+            connectionStatus: "CONNECTED",
+            encryptedRefreshToken: encryptSecret(refreshToken),
+          },
+        });
+        await tx.tenantAccess.create({ data: { userId: owner.id, tenantId: tenant.id } });
+      });
       return true;
     },
     async jwt({ token, user, account }) {

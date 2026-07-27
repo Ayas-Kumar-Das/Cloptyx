@@ -20,7 +20,18 @@ export function LoginScreen() {
     setRememberMe(localStorage.getItem("cloptyx-remember-me") === "true");
     const error = new URLSearchParams(window.location.search).get("error");
     if (error) {
-      setMessage(error === "CredentialsSignin" ? "Email or password is incorrect." : "Sign-in failed. Please try again.");
+      const errors: Record<string, string> = {
+        CredentialsSignin: "Email or password is incorrect.",
+        InvitationRequired: "This tenant is already connected. Ask its Cloptyx administrator to invite your account.",
+        AccountInactive: "This Cloptyx account is not active. Contact your administrator.",
+        MicrosoftProfileUnavailable: "Microsoft did not return a usable work account profile.",
+        TenantProfileUnavailable: "Cloptyx could not read this Microsoft 365 organization.",
+        TenantTokenUnavailable: "Microsoft did not issue tenant access. Try again and accept the requested access.",
+        OAuthCallback: "Microsoft could not complete the sign-in callback. Check the configured redirect URL and secret.",
+        OAuthSignin: "Cloptyx could not start Microsoft sign-in. Check the Entra application configuration.",
+        AccessDenied: "Microsoft sign-in was denied or the account is not authorized.",
+      };
+      setMessage(errors[error] ?? "Sign-in failed. Please try again.");
     }
   }, []);
 
