@@ -73,8 +73,26 @@ model AppUser {
   invitationsSent Invitation[] @relation("InvitationSender")
   passwordResets PasswordReset[]
   auditLogs AuditLog[]
+  privacyConsents PrivacyConsent[]
 
   @@index([organizationId, status])
+}
+
+model PrivacyConsent {
+  id          String   @id @default(cuid())
+  userId      String
+  version     String
+  essential   Boolean  @default(true)
+  functional  Boolean  @default(false)
+  analytics   Boolean  @default(false)
+  marketing   Boolean  @default(false)
+  source      String
+  consentedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  user        AppUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, version])
+  @@index([userId, updatedAt])
 }
 
 model Tenant {

@@ -17,7 +17,6 @@ export function LoginScreen() {
   const [rememberMe, setRememberMe] = useState(false);
 
   useEffect(() => {
-    setRememberMe(localStorage.getItem("cloptyx-remember-me") === "true");
     const error = new URLSearchParams(window.location.search).get("error");
     if (error) {
       const errors: Record<string, string> = {
@@ -42,7 +41,6 @@ export function LoginScreen() {
     if (loadingMethod) return;
     setLoadingMethod("credentials");
     setMessage("");
-    localStorage.setItem("cloptyx-remember-me", String(rememberMe));
     try {
       const result = await signIn("credentials", {
         email,

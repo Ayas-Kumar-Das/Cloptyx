@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { CookieService } from "@/lib/privacy/cookie-service";
 import { currentUser } from "@/lib/current-user";
 import { db } from "@/lib/db";
 import { canAccessTenant } from "@/lib/rbac";
@@ -20,6 +21,6 @@ export async function POST(request: NextRequest) {
   const tenant = await db.tenant.findFirst({ where: { id: tenantId, organizationId: user.organizationId, disabledAt: null } });
   if (!tenant) return Response.json({ error: "Tenant not found" }, { status: 404 });
   const response = Response.json({ data: { id: tenant.id } });
-  response.headers.append("Set-Cookie", `cloptyx-tenant=${encodeURIComponent(tenant.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  response.headers.append("Set-Cookie", CookieService.writeCookie("cloptyx-tenant", tenant.id, { maxAge: 30 * 24 * 60 * 60 }));
   return response;
 }
