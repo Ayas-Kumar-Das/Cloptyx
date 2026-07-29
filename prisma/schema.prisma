@@ -65,6 +65,7 @@ model AppUser {
   emailVerified  DateTime?
   lastLoginAt    DateTime?
   sessionVersion Int          @default(0)
+  isTenantIdentity Boolean    @default(false)
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 

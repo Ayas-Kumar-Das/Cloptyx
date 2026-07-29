@@ -86,9 +86,27 @@ export function PlatformWorkspace({ section }: { section: string }) {
     return audits.length ? <Table headers={["Time", "Actor", "Action", "Target", "IP address"]} rows={audits.filter((item) => match(`${item.action} ${item.actor?.email}`)).map((item) => [new Date(item.createdAt).toLocaleString(), item.actor?.name ?? "System", item.action, item.targetType, item.ipAddress ?? "Unavailable"])} /> : <Empty>No platform audit events recorded.</Empty>;
   }, [audits, invitations, isOwner, query, section, tenants, users]);
 
+  const summary = section === "user-management"
+    ? [
+        ["Active users", users.filter((user) => user.status === "ACTIVE").length],
+        ["Administrators", users.filter((user) => ["OWNER", "SUPER_ADMIN", "ADMIN"].includes(user.role) && user.status === "ACTIVE").length],
+        ["Analysts", users.filter((user) => user.role === "ANALYST" && user.status === "ACTIVE").length],
+      ]
+    : section === "tenant-management"
+      ? [
+          ["Connected tenants", tenants.filter((tenant) => tenant.connectionStatus === "CONNECTED").length],
+          ["Needs attention", tenants.filter((tenant) => tenant.connectionStatus === "NEEDS_ATTENTION").length],
+          ["Total tenants", tenants.length],
+        ]
+      : [
+          ["Active users", users.filter((user) => user.status === "ACTIVE").length],
+          ["Pending invitations", invitations.filter((invitation) => invitation.status === "PENDING").length],
+          ["Connected tenants", tenants.length],
+        ];
+
   return <div className="space-y-5">
     {toolbar}
-    <div className="grid gap-3 sm:grid-cols-3">{[["Connected tenants", tenants.length], ["Active users", users.filter((user) => user.status === "ACTIVE").length], ["Pending invitations", invitations.filter((invitation) => invitation.status === "PENDING").length]].map(([label, value]) => <div key={label} className="surface-panel p-4"><p className="text-xs text-[var(--text-muted)]">{label}</p><p className="mt-2 text-2xl font-semibold">{value}</p></div>)}</div>
+    <div className="grid gap-3 sm:grid-cols-3">{summary.map(([label, value]) => <div key={label} className="surface-panel p-4"><p className="text-xs text-[var(--text-muted)]">{label}</p><p className="mt-2 text-2xl font-semibold">{value}</p></div>)}</div>
     {content}
     {showInvite && <InviteDialog tenants={tenants} close={() => setShowInvite(false)} complete={(text) => { setMessage(text); setShowInvite(false); setVersion(Date.now()); }} />}
     {passwordUser && <PasswordDialog user={passwordUser} close={() => setPasswordUser(null)} complete={() => { setPasswordUser(null); setMessage("Password changed and existing sessions revoked"); setVersion(Date.now()); }} />}
