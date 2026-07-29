@@ -29,8 +29,14 @@ export async function DELETE(request: NextRequest) {
   if (!isSameOrigin(request)) return Response.json({ error: "Invalid request origin" }, { status: 403 });
   const actor = await currentUser();
   if (!actor || actor.role !== "OWNER") return Response.json({ error: "Only the Owner can delete users" }, { status: actor ? 403 : 401 });
-  const { id } = await request.json() as { id?: string }; if (!id || id === actor.id) return Response.json({ error: "Invalid user" }, { status: 400 });
-  const target = await db.appUser.findFirst({ where: { id, organizationId: actor.organizationId, role: { not: "OWNER" } } }); if (!target) return Response.json({ error: "User not found" }, { status: 404 });
-  await db.appUser.delete({ where: { id: target.id } }); await writeAudit(request, { organizationId: actor.organizationId, actorId: actor.id, action: "user.deleted", targetType: "user", targetId: target.id, metadata: { email: target.email } });
+  const { id } = await request.json() as { id?: string };
+  if (!id || id === actor.id) return Response.json({ error: "Invalid user" }, { status: 400 });
+  const target = await db.appUser.findFirst({ where: { id, organizationId: actor.organizationId, role: { not: "OWNER" } } });
+  if (!target) return Response.json({ error: "User not found" }, { status: 404 });
+  await db.$transaction(async (tx) => {
+    await tx.invitation.updateMany({ where: { invitedById: target.id }, data: { invitedById: actor.id } });
+    await tx.appUser.delete({ where: { id: target.id } });
+  });
+  await writeAudit(request, { organizationId: actor.organizationId, actorId: actor.id, action: "user.deleted", targetType: "user", targetId: target.id, metadata: { email: target.email } });
   return Response.json({ data: { deleted: true } });
 }

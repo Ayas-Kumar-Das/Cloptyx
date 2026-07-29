@@ -12,24 +12,8 @@ function configured(value: string | undefined) {
 }
 
 const microsoftConfigured = configured(process.env.MICROSOFT_CLIENT_ID) && configured(process.env.MICROSOFT_CLIENT_SECRET);
-const secureCookies = process.env.NODE_ENV === "production";
 
 export const authOptions: NextAuthOptions = {
-  useSecureCookies: secureCookies,
-  cookies: {
-    sessionToken: {
-      name: secureCookies ? "__Secure-next-auth.session-token" : "next-auth.session-token",
-      options: { httpOnly: true, sameSite: "lax", path: "/", secure: secureCookies },
-    },
-    csrfToken: {
-      name: secureCookies ? "__Host-next-auth.csrf-token" : "next-auth.csrf-token",
-      options: { httpOnly: true, sameSite: "lax", path: "/", secure: secureCookies },
-    },
-    callbackUrl: {
-      name: secureCookies ? "__Secure-next-auth.callback-url" : "next-auth.callback-url",
-      options: { httpOnly: true, sameSite: "lax", path: "/", secure: secureCookies },
-    },
-  },
   session: { strategy: "jwt", maxAge: 30 * 24 * 60 * 60 },
   jwt: { maxAge: 30 * 24 * 60 * 60 },
   pages: { signIn: "/", error: "/" },
