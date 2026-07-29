@@ -22,17 +22,28 @@ export async function GET(request: NextRequest) {
     const organization = graph.value?.[0];
     if (!graphResponse.ok || !organization?.id) throw new Error(graph.error?.message ?? "Organization data unavailable");
     const existingTenant = await db.tenant.findUnique({ where: { microsoftTenantId: organization.id } });
-    if (existingTenant && existingTenant.organizationId !== user.organizationId) {
-      throw new Error("This Microsoft tenant is already connected to another Cloptyx organization");
-    }
+    const previousOrganizationId = existingTenant?.organizationId;
     const scopes = token.scope?.split(/\s+/).filter(Boolean) ?? [];
-    const tenant = await db.tenant.upsert({
-      where: { microsoftTenantId: organization.id },
-      update: { displayName: organization.displayName ?? organization.id, primaryDomain: organization.verifiedDomains?.find((domain) => domain.isDefault)?.name, tenantType: organization.tenantType, country: organization.countryLetterCode, lastConsentAt: new Date(), consentVersion, grantedScopes: scopes, permissionStatus: "granted", connectionStatus: "CONNECTED", encryptedRefreshToken: encryptSecret(token.refresh_token) },
-      create: { organizationId: user.organizationId, microsoftTenantId: organization.id, displayName: organization.displayName ?? organization.id, primaryDomain: organization.verifiedDomains?.find((domain) => domain.isDefault)?.name, tenantType: organization.tenantType, country: organization.countryLetterCode, lastConsentAt: new Date(), consentVersion, grantedScopes: scopes, permissionStatus: "granted", connectionStatus: "CONNECTED", encryptedRefreshToken: encryptSecret(token.refresh_token) },
+    const tenant = await db.$transaction(async (tx) => {
+      const connected = await tx.tenant.upsert({
+        where: { microsoftTenantId: organization.id },
+        update: { organizationId: user.organizationId, displayName: organization.displayName ?? organization.id, primaryDomain: organization.verifiedDomains?.find((domain) => domain.isDefault)?.name, tenantType: organization.tenantType, country: organization.countryLetterCode, lastConsentAt: new Date(), consentVersion, grantedScopes: scopes, permissionStatus: "granted", connectionStatus: "CONNECTED", encryptedRefreshToken: encryptSecret(token.refresh_token), disabledAt: null },
+        create: { organizationId: user.organizationId, microsoftTenantId: organization.id, displayName: organization.displayName ?? organization.id, primaryDomain: organization.verifiedDomains?.find((domain) => domain.isDefault)?.name, tenantType: organization.tenantType, country: organization.countryLetterCode, lastConsentAt: new Date(), consentVersion, grantedScopes: scopes, permissionStatus: "granted", connectionStatus: "CONNECTED", encryptedRefreshToken: encryptSecret(token.refresh_token) },
+      });
+      await tx.tenantAccess.upsert({
+        where: { userId_tenantId: { userId: user.id, tenantId: connected.id } },
+        update: {},
+        create: { userId: user.id, tenantId: connected.id },
+      });
+      await tx.consentHistory.create({ data: { tenantId: connected.id, userId: user.id, version: consentVersion, scopes, status: "granted" } });
+      return connected;
     });
-    await db.consentHistory.create({ data: { tenantId: tenant.id, userId: user.id, version: consentVersion, scopes, status: "granted" } });
-    await writeAudit(request, { organizationId: user.organizationId, actorId: user.id, action: "tenant.connected", targetType: "tenant", targetId: tenant.id, metadata: { microsoftTenantId: tenant.microsoftTenantId, consentVersion } });
+    const action = previousOrganizationId && previousOrganizationId !== user.organizationId
+      ? "tenant.transferred"
+      : existingTenant
+        ? "tenant.reconnected"
+        : "tenant.connected";
+    await writeAudit(request, { organizationId: user.organizationId, actorId: user.id, action, targetType: "tenant", targetId: tenant.id, metadata: { microsoftTenantId: tenant.microsoftTenantId, consentVersion, previousOrganizationId } });
     const response = NextResponse.redirect(new URL("/dashboard/overview?connection=success", base));
     response.cookies.delete("cloptyx-oauth-state");
     response.cookies.set("cloptyx-tenant", tenant.id, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 30 * 24 * 60 * 60 });
