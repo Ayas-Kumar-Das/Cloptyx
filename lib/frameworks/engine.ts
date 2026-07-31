@@ -8,18 +8,20 @@ function searchable(control: ComplianceControl) {
     .join(" ");
 }
 
-function matches(control: ComplianceControl, domain: FrameworkDomain) {
-  const text = searchable(control);
-  return domain.evidence.some((pattern) => pattern.test(text));
-}
-
 export function isMicrosoft365Control(control: Pick<ComplianceControl, "id" | "title" | "service">) {
   const value = `${control.id} ${control.title} ${control.service}`;
   return !/(?:^|[_\s-])(okta|atlassian|citrix(?:sf)?|salesforce|google|dropbox|box|slack|zoom|aws|gcp)(?:$|[_\s-])/i.test(value);
 }
 
 export function assessFramework(definition: FrameworkDefinition, evidence: ComplianceControl[]): ComplianceFramework {
-  const matchedDomains = definition.domains.map((domain) => ({ domain, controls: evidence.filter((control) => matches(control, domain)) }));
+  const matchedDomains = definition.domains.map((domain) => {
+    const requirements = domain.evidence.map((pattern) => ({
+      pattern,
+      controls: evidence.filter((control) => pattern.test(searchable(control))),
+    }));
+    const controls = [...new Map(requirements.flatMap((requirement) => requirement.controls).map((control) => [control.id, control])).values()];
+    return { domain, requirements, controls };
+  });
   const controlsById = new Map<string, { control: ComplianceControl; domains: FrameworkDomain[] }>();
   matchedDomains.forEach(({ domain, controls }) => controls.forEach((control) => {
     const current = controlsById.get(control.id) ?? { control, domains: [] };
@@ -37,19 +39,24 @@ export function assessFramework(definition: FrameworkDefinition, evidence: Compl
   }));
 
   const readiness = calculateFrameworkReadiness(controls.map((control) => control.status));
-  const coveredWeight = matchedDomains.filter((item) => item.controls.length > 0).reduce((sum, item) => sum + item.domain.weight, 0);
+  const coveredWeight = matchedDomains.reduce((sum, item) => {
+    const requirementWeight = item.domain.weight / item.requirements.length;
+    return sum + item.requirements.filter((requirement) => requirement.controls.length > 0).length * requirementWeight;
+  }, 0);
   const totalWeight = definition.domains.reduce((sum, item) => sum + item.weight, 0);
-  const domainReadiness = matchedDomains.flatMap(({ domain, controls: domainControls }) => {
-    const result = calculateFrameworkReadiness(domainControls.map((control) => control.status));
-    return result.technicalReadiness === null ? [] : [{ score: result.technicalReadiness, weight: domain.weight }];
-  });
+  const domainReadiness = matchedDomains.flatMap(({ domain, requirements }) => requirements.flatMap((requirement) => {
+    const result = calculateFrameworkReadiness(requirement.controls.map((control) => control.status));
+    return result.technicalReadiness === null ? [] : [{ score: result.technicalReadiness, weight: domain.weight / requirements.length }];
+  }));
   const assessedWeight = domainReadiness.reduce((sum, item) => sum + item.weight, 0);
   const technicalReadiness = assessedWeight
     ? Math.round(domainReadiness.reduce((sum, item) => sum + item.score * item.weight, 0) / assessedWeight)
     : readiness.technicalReadiness;
-  const evidencedWeight = matchedDomains
-    .filter((item) => item.controls.some((control) => control.evidence.trim().length > 0 && !["evidenceUnavailable", "permissionRequired", "licenseRequired", "error"].includes(control.status)))
-    .reduce((sum, item) => sum + item.domain.weight, 0);
+  const evidencedWeight = matchedDomains.reduce((sum, item) => {
+    const requirementWeight = item.domain.weight / item.requirements.length;
+    const evidenced = item.requirements.filter((requirement) => requirement.controls.some((control) => control.evidence.trim().length > 0 && !["evidenceUnavailable", "permissionRequired", "licenseRequired", "error"].includes(control.status)));
+    return sum + evidenced.length * requirementWeight;
+  }, 0);
   const passed = controls.filter((control) => control.status === "passed").length;
   const partial = controls.filter((control) => control.status === "partial").length;
   const open = controls.filter((control) => control.status === "open").length;

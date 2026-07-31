@@ -10,6 +10,7 @@ import { LoadingScreen } from "@/components/states/LoadingScreen";
 import { DashboardMotion } from "@/components/motion/DashboardMotion";
 
 const clientCache = new Map<string, DashboardSectionModel>();
+const DASHBOARD_MODEL_VERSION = "2026-08-01.2";
 
 function sanitizeModel(model: DashboardSectionModel): DashboardSectionModel {
   const cleanData = (data: ChartDatum[]): ChartDatum[] => Array.isArray(data) ? data.filter((item) => item && typeof item.name === "string" && typeof item.value === "number" && Number.isFinite(item.value) && item.value >= 0) : [];
@@ -27,7 +28,7 @@ function sanitizeModel(model: DashboardSectionModel): DashboardSectionModel {
 
 export function DashboardSection({ section }: { section: string }) {
   const { data: session } = useSession();
-  const cacheKey = `${session?.tenantId ?? "unknown"}:${section}`;
+  const cacheKey = `${DASHBOARD_MODEL_VERSION}:${session?.tenantId ?? "unknown"}:${section}`;
   const [model, setModel] = useState<DashboardSectionModel | null>(() => clientCache.get(cacheKey) ?? null);
   const [loading, setLoading] = useState(!model);
   const [clientCached, setClientCached] = useState(Boolean(model));
@@ -39,7 +40,9 @@ export function DashboardSection({ section }: { section: string }) {
     if (cached && requestId === 0) { setModel(cached); setClientCached(true); setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true);
-    fetch(`/api/dashboard/${section}${requestId ? `?refresh=${requestId}` : ""}`, { cache: "no-store", signal: controller.signal })
+    const params = new URLSearchParams({ model: DASHBOARD_MODEL_VERSION });
+    if (requestId) params.set("refresh", String(requestId));
+    fetch(`/api/dashboard/${section}?${params}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const payload = (await response.json()) as { data?: DashboardSectionModel; error?: string | { message?: string; state?: DashboardSectionModel["state"] } };
         if (!payload.data) {
