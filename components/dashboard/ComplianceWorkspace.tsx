@@ -65,8 +65,7 @@ const statusStyle: Record<ComplianceControlStatus, string> = {
 
 const frameworkCatalog = [
   "NIST Cybersecurity Framework", "NIST SP 800-53", "CIS Microsoft 365 Foundations Benchmark", "CIS Controls",
-  "HIPAA Security Rule", "ISO 27001", "SOC 2", "PCI DSS", "GDPR", "Microsoft Cloud Security Benchmark",
-  "Zero Trust baseline", "CMMC", "Custom Cloptyx baseline",
+  "HIPAA Security Rule", "ISO 27001", "SOC 2", "DPDP Act", "Microsoft Best Practices",
 ];
 
 function downloadFile(name: string, type: string, content: string) {

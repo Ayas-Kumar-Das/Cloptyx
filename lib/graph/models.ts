@@ -14,6 +14,7 @@ import { classifyFindingSeverity } from "@/lib/view-models/security";
 import { calculateEvidenceCompleteness, calculateFrameworkReadiness } from "@/lib/view-models/frameworks";
 import { getSectionBundle, permissionBundles } from "@/lib/permissions/catalog";
 import { buildCloptyxFrameworks } from "@/lib/frameworks/catalog";
+import { isMicrosoft365Control } from "@/lib/frameworks/engine";
 import { getMailboxUsage, getOneDriveUsage, getSharePointUsage, getTeamsUsage } from "./services/workloads";
 
 const now = () => new Date().toISOString();
@@ -677,6 +678,7 @@ async function complianceReportModel(request: NextRequest): Promise<DashboardSec
         exceptionStatus: "None",
         recommendationLinks: extractSafeLinks(profile.remediation),
       };
+      if (!isMicrosoft365Control(baseControl)) return;
       technicalControls.push(baseControl);
       (profile.complianceInformation ?? []).forEach((mapping) => {
         const name = plainTextFromHtml(mapping.certificationName).trim();
