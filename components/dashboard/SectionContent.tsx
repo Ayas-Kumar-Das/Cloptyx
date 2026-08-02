@@ -39,23 +39,23 @@ function GenericModuleContent({ model, title }: { model: DashboardSectionModel; 
 
 function UsersContent({ model }: { model: DashboardSectionModel }) {
   const [type, setType] = useState<string | null>(null);
-  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{model.charts.donut && <InteractiveBarChart title="User type distribution" description="Select a user type to filter the inventory" data={model.charts.donut.data} selected={type} onSelect={(value) => setType((current) => current === value ? null : value.slice(0, -1))} />}{model.users ? <UsersTable key={type ?? "all"} users={model.users} initialType={type ?? "all"} /> : <StatePanel state="empty" message="User inventory was not returned." />}</div>;
+  return <div className="space-y-7"><Metrics model={model} />{model.charts.donut && <InteractiveBarChart title="Member and guest accounts" description="Compare account types and select one to filter the inventory." data={model.charts.donut.data} selected={type} onSelect={(value) => setType((current) => current === value ? null : value.slice(0, -1))} />}{model.users ? <UsersTable key={type ?? "all"} users={model.users} initialType={type ?? "all"} /> : <StatePanel state="empty" message="User inventory was not returned." />}</div>;
 }
 
 function LicencesContent({ model }: { model: DashboardSectionModel }) {
   const [state, setState] = useState<string | null>(null);
   const stateData = model.licences ? [...new Set(model.licences.flatMap((item) => item.capabilityStatus ? [item.capabilityStatus] : []))].map((name) => ({ name, value: model.licences!.filter((item) => item.capabilityStatus === name).length })) : [];
-  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{stateData.length > 0 && <InteractiveBarChart title="Subscription capability states" description="Select a state to filter the SKU inventory" data={stateData} selected={state} onSelect={(value) => setState((current) => current === value ? null : value)} />}{model.licences ? <LicenceTable key={state ?? "all"} licences={model.licences} initialState={state ?? "all"} /> : <StatePanel state="empty" message="Licence inventory was not returned." />}</div>;
+  return <div className="space-y-7"><Metrics model={model} />{stateData.length > 0 && <InteractiveBarChart title="Subscriptions by capability state" description="Compare subscription states and select one to filter the SKU inventory." data={stateData} selected={state} onSelect={(value) => setState((current) => current === value ? null : value)} />}{model.licences ? <LicenceTable key={state ?? "all"} licences={model.licences} initialState={state ?? "all"} /> : <StatePanel state="empty" message="Licence inventory was not returned." />}</div>;
 }
 
 function FindingsContent({ model }: { model: DashboardSectionModel }) {
   const [severity, setSeverity] = useState<string | null>(null);
-  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{model.charts.donut && <InteractiveBarChart title="Critical findings by severity" description="Cloptyx classification based on score impact and Microsoft threat context" data={model.charts.donut.data} selected={severity} onSelect={(value) => setSeverity((current) => current === value ? null : value)} />}{model.findings ? <FindingsTable key={severity ?? "all"} findings={model.findings} initialSeverity={severity ?? "all"} /> : <StatePanel state="empty" message="No classified findings were returned." />}</div>;
+  return <div className="space-y-7"><Metrics model={model} />{model.charts.donut && <InteractiveBarChart title="Findings by severity" description="Compare classified findings and select a severity to filter the table." data={model.charts.donut.data} selected={severity} onSelect={(value) => setSeverity((current) => current === value ? null : value)} />}{model.findings ? <FindingsTable key={severity ?? "all"} findings={model.findings} initialSeverity={severity ?? "all"} /> : <StatePanel state="empty" message="No classified findings were returned." />}</div>;
 }
 
 function RecommendationsContent({ model }: { model: DashboardSectionModel }) {
   const [service, setService] = useState<string | null>(null);
-  return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{model.charts.bar && <InteractiveBarChart title="Recommendations by Microsoft service" description="Select a service to filter the action list" data={model.charts.bar.data} selected={service} onSelect={(value) => setService((current) => current === value ? null : value)} />}{model.recommendations ? <RecommendationsTable key={service ?? "all"} recommendations={model.recommendations} initialService={service ?? "all"} /> : <StatePanel state="empty" message="No recommendations were returned." />}</div>;
+  return <div className="space-y-7"><Metrics model={model} />{model.charts.bar && <InteractiveBarChart title="Recommendations by Microsoft service" description="Compare action volume and select a service to filter the table." data={model.charts.bar.data} selected={service} onSelect={(value) => setService((current) => current === value ? null : value)} />}{model.recommendations ? <RecommendationsTable key={service ?? "all"} recommendations={model.recommendations} initialService={service ?? "all"} /> : <StatePanel state="empty" message="No recommendations were returned." />}</div>;
 }
 
 function OverviewContent({ model }: { model: DashboardSectionModel }) {
@@ -80,7 +80,7 @@ export function SectionContent({ model }: { model: DashboardSectionModel }) {
 
   if (overview) return <OverviewContent model={model} />;
   if (activity) return <GenericModuleContent model={model} title="Activity timeline" />;
-  if (model.section === "compliance-report") return <div className="space-y-7"><Metrics model={model} /><IntelligenceCanvas model={model} />{model.compliance && <ComplianceWorkspace data={model.compliance} />}</div>;
+  if (model.section === "compliance-report") return <div className="space-y-7"><Metrics model={model} />{model.compliance && <ComplianceWorkspace data={model.compliance} />}</div>;
   if (model.section === "users" || model.section === "guest-users") return <UsersContent model={model} />;
   if (model.section === "licenses") return <LicencesContent model={model} />;
   if (model.section === "critical-findings") return <FindingsContent model={model} />;
