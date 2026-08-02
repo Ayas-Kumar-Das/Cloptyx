@@ -48,7 +48,56 @@ export function reportActivityStatus(row: Record<string, string>): string {
 
 export function titleCaseStatus(value: string): string {
   const normalized = value.trim().replaceAll("_", " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  const points = normalized.match(/^(\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?|\?))?\s*pts?$/);
+  if (points) return points[2] ? `${points[1]} / ${points[2]} pts` : `${points[1]} pts`;
   const compact = normalized.replaceAll(" ", "");
-  const aliases: Record<string, string> = { success: "Successful", partiallyimplemented: "Partially Implemented", notimplemented: "Not Implemented", unknown: "Unknown" };
+  const aliases: Record<string, string> = {
+    "n/a": "N/A",
+    success: "Successful",
+    partiallyimplemented: "Partially Implemented",
+    notimplemented: "Not Implemented",
+    notapplicable: "Not Applicable",
+    unknown: "Unknown",
+  };
   return aliases[compact] ?? normalized.replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export type StatusTone = "success" | "danger" | "warning" | "info" | "neutral" | "special";
+
+const STATUS_GROUPS: Record<Exclude<StatusTone, "neutral">, Set<string>> = {
+  danger: new Set([
+    "blocked", "critical", "deleted", "disconnected", "error", "expired", "failed", "failure",
+    "assessment error", "evidence unavailable", "high risk", "non-compliant", "noncompliant", "not implemented",
+    "unavailable", "unhealthy", "unverified",
+  ]),
+  warning: new Set([
+    "additional permission required", "attention required", "degraded", "expiring soon", "medium risk",
+    "license required", "manual verification required", "needs review", "partial", "partially assessable",
+    "partially implemented", "pending", "pending review", "permission required", "warning",
+  ]),
+  info: new Set([
+    "assigned", "connected tenant", "current collection", "in progress", "informational", "live", "managed",
+    "processing", "running", "tenant identity",
+  ]),
+  special: new Set(["exception", "exempted", "risk accepted", "third-party managed"]),
+  success: new Set([
+    "active", "available", "completed", "compliant", "connected", "current", "enabled", "healthy", "implemented",
+    "passed", "protected", "success", "successful", "synced", "verified",
+  ]),
+};
+
+const NEUTRAL_STATUSES = new Set([
+  "cached", "disabled", "historical", "inactive", "n/a", "no data", "no data returned", "no recent activity",
+  "not applicable", "not configured", "not licensed", "not reported", "not set", "unassigned", "unlicensed", "unknown", "unsupported",
+]);
+
+export function statusTone(value: string): StatusTone {
+  const key = titleCaseStatus(value || "Unknown").toLowerCase();
+  if (/^\d+(?:\.\d+)?(?:\s*\/\s*(?:\d+(?:\.\d+)?|\?))?\s*pts?$/.test(key) || NEUTRAL_STATUSES.has(key)) return "neutral";
+  if (STATUS_GROUPS.danger.has(key)) return "danger";
+  if (STATUS_GROUPS.warning.has(key)) return "warning";
+  if (STATUS_GROUPS.info.has(key)) return "info";
+  if (STATUS_GROUPS.special.has(key)) return "special";
+  if (STATUS_GROUPS.success.has(key)) return "success";
+  return "neutral";
 }

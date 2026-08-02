@@ -24,6 +24,7 @@ import type { ComplianceControl, ComplianceControlStatus, ComplianceFramework, D
 import { SearchInput } from "@/components/forms/SearchInput";
 import { DetailsDrawer } from "@/components/overlays/DetailsDrawer";
 import { LagoonBarChart, LagoonLineChart } from "@/components/charts/LagoonCharts";
+import { StatusBadge as SharedStatusBadge } from "@/components/status/StatusBadge";
 
 type ComplianceData = NonNullable<DashboardSectionModel["compliance"]>;
 type ViewId = "overview" | "frameworks" | "settings" | "actions" | "evidence" | "coverage" | "purview";
@@ -49,18 +50,6 @@ const statusLabel: Record<ComplianceControlStatus, string> = {
   permissionRequired: "Permission required",
   licenseRequired: "License required",
   error: "Assessment error",
-};
-
-const statusStyle: Record<ComplianceControlStatus, string> = {
-  passed: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300",
-  partial: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300",
-  open: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300",
-  notApplicable: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-  manual: "bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300",
-  evidenceUnavailable: "bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300",
-  permissionRequired: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300",
-  licenseRequired: "bg-cyan-50 text-cyan-700 dark:bg-cyan-500/10 dark:text-cyan-300",
-  error: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300",
 };
 
 const frameworkCatalog = [
@@ -130,7 +119,7 @@ function printExecutiveReport(data: ComplianceData) {
 }
 
 function StatusBadge({ status }: { status: ComplianceControlStatus }) {
-  return <span className={`inline-flex rounded px-2 py-1 text-[11px] font-semibold ${statusStyle[status]}`}>{statusLabel[status]}</span>;
+  return <SharedStatusBadge value={statusLabel[status]} />;
 }
 
 function ScoreRing({ score, label }: { score: number | null; label: string }) {

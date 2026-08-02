@@ -8,6 +8,7 @@ import { DetailsDrawer } from "@/components/overlays/DetailsDrawer";
 import { safeSpreadsheetCell } from "@/lib/compliance/content";
 import { PaginationControls } from "@/components/tables/PaginationControls";
 import { StatusBadge } from "@/components/status/StatusBadge";
+import { titleCaseStatus } from "@/lib/presentation/data";
 
 type SortKey = "primary" | "status" | "timestamp";
 type ColumnKey = "details" | "category" | "date" | "status";
@@ -112,7 +113,7 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
       <div className="flex flex-col gap-3 border-t-2 border-t-[var(--accent)] p-4 lg:flex-row lg:items-center">
         <SearchInput value={query} onChange={setQuery} placeholder="Search current records" label="Search current records" className="flex-1" />
         <div className="flex flex-wrap gap-2">
-          <select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"><option value="all">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{value}</option>)}</select>
+          <select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"><option value="all">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{titleCaseStatus(value)}</option>)}</select>
           <div className="relative hidden sm:block"><button onClick={() => setColumnsOpen((value) => !value)} aria-expanded={columnsOpen} className="flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-strong)]"><Columns className="size-4" weight="duotone" />Columns</button>{columnsOpen && <div className="surface-raised absolute right-0 top-11 z-20 w-48 border border-[var(--border)] p-2">{(["details", "category", "date", "status"] as ColumnKey[]).map((column) => <label key={column} className="flex items-center gap-2 rounded px-2 py-2 text-sm capitalize hover:bg-[var(--surface-muted)]"><input type="checkbox" checked={visibleColumns.includes(column)} onChange={() => toggleColumn(column)} />{column}</label>)}</div>}</div>
           <button onClick={exportRows} disabled={!filtered.length} className="flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-strong)] disabled:opacity-40"><DownloadSimple className="size-4" weight="duotone" /><span className="hidden sm:inline">Export</span></button>
         </div>
@@ -125,7 +126,7 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
             {visibleColumns.includes("details") && <th className="hidden w-[34%] px-4 py-3 font-semibold lg:table-cell">Details</th>}
             {visibleColumns.includes("category") && <th className="hidden w-36 px-4 py-3 font-semibold xl:table-cell">Category</th>}
             {visibleColumns.includes("date") && <th className="hidden w-44 px-4 py-3 font-semibold md:table-cell"><button onClick={() => changeSort("timestamp")} className="flex items-center gap-1">Date<SortIcon column="timestamp" /></button></th>}
-            {visibleColumns.includes("status") && <th className="hidden w-32 px-4 py-3 font-semibold sm:table-cell"><button onClick={() => changeSort("status")} className="flex items-center gap-1">Status<SortIcon column="status" /></button></th>}
+            {visibleColumns.includes("status") && <th className="hidden w-44 px-4 py-3 font-semibold sm:table-cell"><button onClick={() => changeSort("status")} className="flex items-center gap-1">Status<SortIcon column="status" /></button></th>}
             <th className="w-14 px-3 py-3"><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody>{visible.map((row) => { const date = validDate(row.timestamp); return <tr key={row.id} className="border-t border-[var(--border)] transition hover:bg-[var(--accent-soft)]">

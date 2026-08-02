@@ -225,27 +225,41 @@ async function secureScoreModel(request: NextRequest, section = "secure-score"):
     return { section, title: "Recommendations", description: "Prioritized actions for improving Microsoft 365 security controls.", source: "Microsoft Graph + Cloptyx", state: rows.length ? "ready" : "empty", message: rows.length ? undefined : "No open Secure Score improvement actions were returned.", fetchedAt: scoreResult.fetchedAt, metrics: [metric("actions", "Open actions", recommendations.length), metric("quick", "Quick wins", recommendations.filter((item) => item.effort?.toLowerCase() === "low" && item.scoreOpportunity > 0).length), metric("p1", "P1 actions", recommendations.filter((item) => item.priority === "P1").length), metric("potential", "Potential points", recommendations.reduce((sum, item) => sum + item.scoreOpportunity, 0))], rows, charts: { bar: { title: "Recommendations by service", data: [...new Set(recommendations.map((item) => item.service))].map((name) => chart(name, recommendations.filter((item) => item.service === name).length)) }, donut: { title: "Recommendation priority", data: ["P1", "P2", "P3"].map((priority) => chart(priority, recommendations.filter((item) => item.priority === priority).length)) } }, recommendations };
   }
   const profilesById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const serviceNames: Record<string, string> = {
+    aad: "Microsoft Entra ID",
+    "azure atp": "Microsoft Defender for Identity",
+    exo: "Exchange Online",
+    mcas: "Microsoft Defender for Cloud Apps",
+    mdo: "Microsoft Defender for Office 365",
+    mip: "Microsoft Purview Information Protection",
+    spo: "SharePoint Online",
+  };
   const scoreRows = (latest.controlScores ?? []).map((control, index): DashboardRow => {
     const profile = control.controlName ? profilesById.get(control.controlName) : undefined;
     const achieved = finiteUnit(control.score) ?? 0;
     const maximum = finiteUnit(profile?.maxScore);
     const completion = maximum && maximum > 0 ? Math.round((achieved / maximum) * 100) : null;
-    const implementation = maximum === null ? "Unknown" : achieved >= maximum ? "Completed" : achieved > 0 ? "Partially Implemented" : "Not Implemented";
     const title = plainTextFromHtml(profile?.title) || plainTextFromHtml(control.description) || "Microsoft Secure Score improvement action";
+    const description = plainTextFromHtml(control.description) || "Microsoft Graph did not return a description for this control score.";
+    const serviceCode = plainTextFromHtml(profile?.service);
+    const service = serviceNames[serviceCode.toLowerCase()] || serviceCode || "Microsoft 365";
     const relatedFrameworks = (profile?.complianceInformation ?? []).flatMap((item) => item.certificationName ? [plainTextFromHtml(item.certificationName)] : []);
     return {
       id: `${control.controlName ?? "control"}-${index}`,
       primary: title,
-      secondary: `${achieved} of ${maximum ?? "unreported"} points${completion === null ? "" : ` • ${completion}% complete`} • ${plainTextFromHtml(profile?.service) || "Microsoft 365"}`,
-      status: implementation,
-      category: plainTextFromHtml(profile?.category) || "Uncategorized",
+      secondary: description,
+      status: maximum === null ? `${achieved} pts` : `${achieved} / ${maximum} pts`,
+      category: service,
+      timestamp: latest.createdDateTime,
       properties: {
-        "Implementation status": implementation,
+        "Microsoft description": description,
         "Points achieved": achieved,
         "Maximum points": maximum ?? "Not reported by Microsoft Graph",
-        "Percentage complete": completion === null ? "Not reported by Microsoft Graph" : `${completion}%`,
+        "Score percentage": completion === null ? "Not reported by Microsoft Graph" : `${completion}%`,
         "Score impact": maximum === null ? "Not reported by Microsoft Graph" : Math.max(0, maximum - achieved),
-        "Product / service": plainTextFromHtml(profile?.service) || "Not reported by Microsoft Graph",
+        "Product / service": service,
+        "Microsoft service code": serviceCode || "Not reported by Microsoft Graph",
+        Category: plainTextFromHtml(profile?.category) || "Not reported by Microsoft Graph",
         "Action type": profile?.actionType ? titleCaseStatus(profile.actionType) : "Not reported by Microsoft Graph",
         "Implementation cost": profile?.implementationCost ? titleCaseStatus(profile.implementationCost) : "Not reported by Microsoft Graph",
         "User impact": profile?.userImpact ? titleCaseStatus(profile.userImpact) : "Not reported by Microsoft Graph",
