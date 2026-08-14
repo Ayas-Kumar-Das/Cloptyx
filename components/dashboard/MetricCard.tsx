@@ -34,9 +34,9 @@ function getValueType(metric: DashboardMetric): MetricValueType {
 }
 
 function formatValue(metric: DashboardMetric) {
-  if (metric.value === null || (typeof metric.value === "number" && !Number.isFinite(metric.value))) return "--";
+  if (metric.value === null || (typeof metric.value === "number" && !Number.isFinite(metric.value))) return "—";
   if (typeof metric.value === "number") return new Intl.NumberFormat("en-IN").format(metric.value);
-  return metric.value.trim() || "--";
+  return metric.value.trim() || "—";
 }
 
 function MetricIcon({ metric }: { metric: DashboardMetric }) {
@@ -52,13 +52,12 @@ function MetricIcon({ metric }: { metric: DashboardMetric }) {
   return <Key {...props} />;
 }
 
-export function MetricCard({ metric, priority = false }: { metric: DashboardMetric; priority?: boolean }) {
+export function MetricCard({ metric }: { metric: DashboardMetric }) {
   const value = formatValue(metric);
   const valueType = getValueType(metric);
   const size = metric.note || wideMetricIds.has(metric.id) || valueType === "technical" || valueType === "long-text" ? "wide" : "compact";
   const attention = /critical|noncompliant|expired|failed|risk/i.test(metric.label) && typeof metric.value === "number" && metric.value > 0;
-  const semantic = attention ? "attention" : /score|secure|compliance|healthy|active/i.test(metric.label) ? "positive" : /unknown|unavailable|disabled/i.test(String(metric.value)) ? "neutral" : "standard";
-  return <article data-bento-card data-density={metric.note ? "detailed" : "compact"} data-size={priority ? "lead" : size} data-value-type={valueType} data-semantic={semantic} className={`metric-card group relative min-w-0 overflow-hidden ${attention ? "is-attention" : ""}`}>
+  return <article data-bento-card data-density={metric.note ? "detailed" : "compact"} data-size={size} data-value-type={valueType} className={`metric-card group relative min-w-0 overflow-hidden ${attention ? "is-attention" : ""}`}>
     <div className="metric-icon" aria-hidden="true"><MetricIcon metric={metric} /></div>
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 items-start justify-between gap-3"><p className="min-w-0 text-[11px] font-bold leading-4 text-[var(--text-muted)]">{metric.label.toUpperCase()}</p>{attention && <span className="metric-attention-dot mt-1 size-2 shrink-0 rounded-full" aria-label="Requires attention" />}</div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowSquareOut, ArrowUp, Check, Clipboard, Columns, DownloadSimple, Rows, SidebarSimple } from "@phosphor-icons/react/ssr";
+import { ArrowDown, ArrowSquareOut, ArrowUp, Check, Clipboard, Columns, DownloadSimple, SidebarSimple } from "@phosphor-icons/react/ssr";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { DashboardRow } from "@/lib/graph/types";
 import { SearchInput } from "@/components/forms/SearchInput";
@@ -13,7 +13,6 @@ import { titleCaseStatus } from "@/lib/presentation/data";
 type SortKey = "primary" | "status" | "timestamp";
 type ColumnKey = "details" | "category" | "date" | "status";
 type DrawerTab = "overview" | "details" | "raw" | "reference";
-type Density = "comfortable" | "compact" | "dense";
 
 function validDate(value?: string) {
   if (!value) return null;
@@ -34,7 +33,6 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
   const [pageSize, setPageSize] = useState(25);
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "timestamp", direction: "desc" });
   const [columnsOpen, setColumnsOpen] = useState(false);
-  const [density, setDensity] = useState<Density>("compact");
   const [visibleColumns, setVisibleColumns] = useState<ColumnKey[]>(["details", "category", "date", "status"]);
   const [selected, setSelected] = useState<DashboardRow | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("overview");
@@ -116,14 +114,13 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
         <SearchInput value={query} onChange={setQuery} placeholder="Search current records" label="Search current records" className="flex-1" />
         <div className="flex flex-wrap gap-2">
           <select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"><option value="all">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{titleCaseStatus(value)}</option>)}</select>
-          <div className="density-control" role="group" aria-label="Table density"><Rows aria-hidden="true" weight="duotone" />{(["comfortable", "compact", "dense"] as Density[]).map((value) => <button key={value} type="button" title={`${value} rows`} aria-label={`Use ${value} row density`} className={density === value ? "is-active" : ""} aria-pressed={density === value} onClick={() => setDensity(value)}><span aria-hidden="true">{value.slice(0, 1).toUpperCase()}</span></button>)}</div>
           <div className="relative hidden sm:block"><button onClick={() => setColumnsOpen((value) => !value)} aria-expanded={columnsOpen} className="flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-strong)]"><Columns className="size-4" weight="duotone" />Columns</button>{columnsOpen && <div className="surface-raised absolute right-0 top-11 z-20 w-48 border border-[var(--border)] p-2">{(["details", "category", "date", "status"] as ColumnKey[]).map((column) => <label key={column} className="flex items-center gap-2 rounded px-2 py-2 text-sm capitalize hover:bg-[var(--surface-muted)]"><input type="checkbox" checked={visibleColumns.includes(column)} onChange={() => toggleColumn(column)} />{column}</label>)}</div>}</div>
           <button onClick={exportRows} disabled={!filtered.length} className="flex h-10 items-center gap-2 rounded-md px-3 text-sm font-medium text-[var(--text-muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--text-strong)] disabled:opacity-40"><DownloadSimple className="size-4" weight="duotone" /><span className="hidden sm:inline">Export</span></button>
         </div>
       </div>
 
       <div className="min-w-0 border-t border-slate-100 dark:border-slate-800">
-        <table data-density={density} className="data-table w-full table-fixed border-collapse text-left">
+        <table className="w-full table-fixed border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-[var(--surface-muted)]/95 font-mono text-[10px] text-[var(--text-muted)] backdrop-blur"><tr>
             <th className="w-auto px-4 py-3 font-semibold"><button onClick={() => changeSort("primary")} className="flex items-center gap-1">Name / activity<SortIcon column="primary" /></button></th>
             {visibleColumns.includes("details") && <th className="hidden w-[34%] px-4 py-3 font-semibold lg:table-cell">Details</th>}
