@@ -1,4 +1,14 @@
 import type { DashboardMetric } from "@/lib/graph/types";
+import {
+  Buildings,
+  Devices,
+  GlobeHemisphereWest,
+  Key,
+  ShieldCheck,
+  Stack,
+  UserCirclePlus,
+  UsersThree,
+} from "@phosphor-icons/react/ssr";
 
 type MetricValueType = "number" | "percentage" | "technical" | "long-text" | "short-text" | "unavailable";
 
@@ -29,15 +39,30 @@ function formatValue(metric: DashboardMetric) {
   return metric.value.trim() || "—";
 }
 
+function MetricIcon({ metric }: { metric: DashboardMetric }) {
+  const descriptor = `${metric.id} ${metric.label}`.toLowerCase();
+  const props = { className: "size-[18px]", weight: "duotone" as const };
+  if (/tenant|organisation|organization/.test(descriptor)) return <Buildings {...props} />;
+  if (/domain|url|uri/.test(descriptor)) return <GlobeHemisphereWest {...props} />;
+  if (/guest/.test(descriptor)) return <UserCirclePlus {...props} />;
+  if (/user|member|group/.test(descriptor)) return <UsersThree {...props} />;
+  if (/device|intune|endpoint/.test(descriptor)) return <Devices {...props} />;
+  if (/score|secure|compliance|risk/.test(descriptor)) return <ShieldCheck {...props} />;
+  if (/license|licence|sku|application|app/.test(descriptor)) return <Stack {...props} />;
+  return <Key {...props} />;
+}
+
 export function MetricCard({ metric }: { metric: DashboardMetric }) {
   const value = formatValue(metric);
   const valueType = getValueType(metric);
   const size = metric.note || wideMetricIds.has(metric.id) || valueType === "technical" || valueType === "long-text" ? "wide" : "compact";
   const attention = /critical|noncompliant|expired|failed|risk/i.test(metric.label) && typeof metric.value === "number" && metric.value > 0;
-  return <article data-bento-card data-density={metric.note ? "detailed" : "compact"} data-size={size} data-value-type={valueType} className={`metric-card group relative min-w-0 overflow-hidden border border-[var(--border)] px-4 py-3.5 sm:px-5 ${attention ? "is-attention" : ""}`}>
-    <span className="metric-card-index" aria-hidden="true" />
-    <div className="relative flex min-w-0 items-start justify-between gap-3"><p className="min-w-0 text-[12px] font-semibold leading-5 text-[var(--text-muted)]">{metric.label.toUpperCase()}</p>{attention && <span className="metric-attention-dot mt-1 size-2 shrink-0 rounded-full" aria-label="Requires attention" />}</div>
-    <p className="metric-value relative mt-3 font-semibold text-[var(--text-strong)]" title={String(value)}>{value}</p>
-    {metric.note && <p className="relative mt-2 line-clamp-2 text-[13px] leading-5 text-[var(--text-muted)]">{metric.note}</p>}
+  return <article data-bento-card data-density={metric.note ? "detailed" : "compact"} data-size={size} data-value-type={valueType} className={`metric-card group relative min-w-0 overflow-hidden ${attention ? "is-attention" : ""}`}>
+    <div className="metric-icon" aria-hidden="true"><MetricIcon metric={metric} /></div>
+    <div className="min-w-0 flex-1">
+      <div className="flex min-w-0 items-start justify-between gap-3"><p className="min-w-0 text-[11px] font-bold leading-4 text-[var(--text-muted)]">{metric.label.toUpperCase()}</p>{attention && <span className="metric-attention-dot mt-1 size-2 shrink-0 rounded-full" aria-label="Requires attention" />}</div>
+      <p className="metric-value mt-1.5 font-semibold text-[var(--text-strong)]" title={String(value)}>{value}</p>
+      {metric.note && <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-[var(--text-muted)]">{metric.note}</p>}
+    </div>
   </article>;
 }

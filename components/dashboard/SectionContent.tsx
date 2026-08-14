@@ -25,11 +25,11 @@ const DashboardCharts = dynamic(() => import("@/components/charts/DashboardChart
 });
 
 function Metrics({ model }: { model: DashboardSectionModel }) {
-  return <section className="dashboard-kpi-container" aria-label="Summary metrics"><MagicBento className="dashboard-kpi-grid">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</MagicBento></section>;
+  return <section className="dashboard-kpi-container metric-deck" aria-label="Summary metrics"><div className="metric-deck-heading"><h2>At a glance</h2><span>{model.metrics.length} indicators</span></div><MagicBento className="dashboard-kpi-grid">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</MagicBento></section>;
 }
 
 function Table({ model, title, initialStatus = "all" }: { model: DashboardSectionModel; title: string; initialStatus?: string }) {
-  return <section className="min-w-0"><div className="mb-4 flex items-end justify-between gap-4 border-b border-[var(--border)] pb-3"><div><p className="font-mono text-[10px] font-semibold text-[var(--accent)]">LIVE RECORDS</p><h2 className="mt-1 text-base font-semibold text-[var(--text-strong)]">{title}</h2></div><p className="hidden text-xs leading-5 text-[var(--text-muted)] md:block">Search, filter, inspect, and export.</p></div>{model.rows.length ? <DataTable key={initialStatus} rows={model.rows} initialStatus={initialStatus} /> : <StatePanel state="empty" message="No detailed records were returned for this section." />}</section>;
+  return <section className="min-w-0"><div className="ledger-heading"><div><h2>{title}</h2><p>{model.rows.length} live records</p></div><p className="hidden text-xs leading-5 text-[var(--text-muted)] md:block">Search, filter, inspect, and export.</p></div>{model.rows.length ? <DataTable key={initialStatus} rows={model.rows} initialStatus={initialStatus} /> : <StatePanel state="empty" message="No detailed records were returned for this section." />}</section>;
 }
 
 function GenericModuleContent({ model, title }: { model: DashboardSectionModel; title: string }) {
@@ -61,7 +61,7 @@ function RecommendationsContent({ model }: { model: DashboardSectionModel }) {
 function OverviewContent({ model }: { model: DashboardSectionModel }) {
   const router = useRouter();
   const inventoryRoutes: Record<string, string> = { Users: "users", Groups: "groups", Applications: "applications", "Entra devices": "devices", "Intune devices": "intune-overview" };
-  return <div className="space-y-7"><Metrics model={model} /><div className="grid gap-5 xl:grid-cols-2">{model.charts.bar && <InteractiveBarChart title="Tenant inventory" description="Select an inventory area to open its records" data={model.charts.bar.data} onSelect={(name) => router.push(`/dashboard/${inventoryRoutes[name] ?? "overview"}`)} />}{model.charts.donut && <InteractiveBarChart title="User type distribution" description="Select a user type to inspect identities" data={model.charts.donut.data} onSelect={(name) => router.push(name === "Guests" ? "/dashboard/guest-users" : "/dashboard/users")} />}</div><Table model={model} title="Tenant identity and recent material changes" /></div>;
+  return <div className="space-y-6"><Metrics model={model} /><div className="overview-signal-grid">{model.charts.bar && <InteractiveBarChart title="Tenant inventory" description="Select an inventory area to open its records" data={model.charts.bar.data} onSelect={(name) => router.push(`/dashboard/${inventoryRoutes[name] ?? "overview"}`)} />}{model.charts.donut && <InteractiveBarChart title="Identity composition" description="Open member or guest identities" data={model.charts.donut.data} onSelect={(name) => router.push(name === "Guests" ? "/dashboard/guest-users" : "/dashboard/users")} />}</div><Table model={model} title="Tenant identity and recent material changes" /></div>;
 }
 
 function ExecutiveContent({ model }: { model: DashboardSectionModel }) {

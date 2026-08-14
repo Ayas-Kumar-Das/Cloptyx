@@ -19,8 +19,8 @@ function safeData(data: ChartDatum[]) {
 }
 
 export function LagoonLineChart({ data }: { data: ChartDatum[] }) {
-  const values = safeData(data).map((item) => ({
-    date: new Date(item.name),
+  const values = safeData(data).map((item, index) => ({
+    date: new Date(2024, 0, index + 1),
     value: item.value,
     label: item.name,
   }));

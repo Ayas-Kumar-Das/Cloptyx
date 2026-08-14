@@ -33,5 +33,5 @@ export function decideTimeSeries(data: ChartDatum[]): ChartDecision {
     return { render: false, reason: "not-chronological" };
   }
   if (new Set(values.map((item) => item.value)).size < 2) return { render: false, reason: "no-change" };
-  return { render: true, data: values.toSorted((a, b) => Date.parse(a.name) - Date.parse(b.name)) };
+  return { render: true, data: [...values].sort((a, b) => Date.parse(a.name) - Date.parse(b.name)) };
 }

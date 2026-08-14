@@ -25,7 +25,7 @@ import { SearchInput } from "@/components/forms/SearchInput";
 import { DetailsDrawer } from "@/components/overlays/DetailsDrawer";
 import { LagoonBarChart, LagoonLineChart } from "@/components/charts/LagoonCharts";
 import { StatusBadge as SharedStatusBadge } from "@/components/status/StatusBadge";
-import { decideComparison, decideTimeSeries } from "@/lib/presentation/chart-policy";
+import { decideTimeSeries } from "@/lib/presentation/chart-policy";
 
 type ComplianceData = NonNullable<DashboardSectionModel["compliance"]>;
 type ViewId = "overview" | "frameworks" | "settings" | "actions" | "evidence" | "coverage" | "purview";
@@ -123,9 +123,13 @@ function StatusBadge({ status }: { status: ComplianceControlStatus }) {
   return <SharedStatusBadge value={statusLabel[status]} />;
 }
 
+function ScoreRing({ score, label }: { score: number | null; label: string }) {
+  const value = typeof score === "number" && Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
+  return <div className="grid place-items-center"><div className="grid size-32 place-items-center rounded-full" style={{ background: `conic-gradient(var(--accent) ${value * 3.6}deg, var(--border) 0deg)` }}><div className="grid size-[104px] place-items-center rounded-full bg-[var(--surface-raised)] text-center"><div><p className="metric-value text-3xl font-semibold text-[var(--text-strong)]">{score === null ? "N/A" : `${value}%`}</p><p className="mt-1 font-mono text-[9px] font-semibold text-[var(--text-muted)]">{label.toUpperCase()}</p></div></div></div></div>;
+}
+
 function ScoreMetric({ score, label }: { score: number | null; label: string }) {
-  const value = typeof score === "number" && Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : null;
-  return <section className="surface-panel flex min-h-40 flex-col justify-center p-6"><p className="text-xs font-semibold text-[var(--text-muted)]">{label}</p><p className="metric-value mt-3 text-4xl font-semibold text-[var(--text-strong)]">{value === null ? "N/A" : `${value}%`}</p><p className="mt-3 text-xs leading-5 text-[var(--text-muted)]">Calculated from assessed technical controls only.</p></section>;
+  return <section className="surface-panel grid min-h-56 place-items-center p-5 sm:p-6"><ScoreRing score={score} label={label} /></section>;
 }
 
 function OutcomeBar({ controls }: { controls: ComplianceControl[] }) {
@@ -214,8 +218,8 @@ function CoverageView({ data }: { data: ComplianceData }) {
 }
 
 function NativeBars({ title, description, data, suffix = "" }: { title: string; description: string; data: Array<{ name: string; value: number }>; suffix?: string }) {
-  const decision = decideComparison(data);
-  return <section className="surface-panel min-w-0 p-5 sm:p-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p>{decision.render ? <div className="mt-4 h-72" role="img" aria-label={`${title}. ${decision.data.map((item) => `${item.name}: ${item.value}${suffix}`).join(", ")}`}><LagoonBarChart data={decision.data} /></div> : <p className="mt-4 text-sm text-slate-500">At least two populated categories are required for this comparison.</p>}</section>;
+  const values = data.flatMap((item) => typeof item.name === "string" && Number.isFinite(item.value) && item.value > 0 ? [{ name: item.name.trim(), value: item.value }] : []).filter((item) => item.name).sort((a, b) => b.value - a.value).slice(0, 10);
+  return <section className="surface-panel min-w-0 p-5 sm:p-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-slate-500">{description}</p>{values.length ? <div className="mt-4 h-72" role="img" aria-label={`${title}. ${values.map((item) => `${item.name}: ${item.value}${suffix}`).join(", ")}`}><LagoonBarChart data={values} /></div> : <EmptyMessage message="Coverage data unavailable" />}</section>;
 }
 
 const purviewCapabilities = [

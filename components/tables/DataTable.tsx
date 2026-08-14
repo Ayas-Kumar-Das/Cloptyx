@@ -109,8 +109,8 @@ export function DataTable({ rows, initialStatus = "all" }: { rows: DashboardRow[
   }
 
   return <>
-    <section className="surface-panel min-w-0 overflow-hidden">
-      <div className="flex flex-col gap-3 border-t-2 border-t-[var(--accent)] p-4 lg:flex-row lg:items-center">
+    <section className="surface-panel data-ledger min-w-0 overflow-hidden">
+      <div className="data-ledger-toolbar flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
         <SearchInput value={query} onChange={setQuery} placeholder="Search current records" label="Search current records" className="flex-1" />
         <div className="flex flex-wrap gap-2">
           <select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)} className="h-10 min-w-0 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--text)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"><option value="all">All statuses</option>{statuses.map((value) => <option key={value} value={value}>{titleCaseStatus(value)}</option>)}</select>
