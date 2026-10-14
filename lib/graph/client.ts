@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { canAccessTenant } from "@/lib/rbac";
 import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { refreshMicrosoftToken } from "@/lib/microsoft-oauth";
+import { memoizeRequest, singleFlight } from "./request-work";
 
 const GRAPH_ROOT = "https://graph.microsoft.com/v1.0";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -15,6 +16,8 @@ type CacheEntry = { expiresAt: number; fetchedAt: string; value: unknown };
 const responseCache = new Map<string, CacheEntry>();
 const inFlightRequests = new Map<string, Promise<GraphResult<unknown>>>();
 const accessTokens = new Map<string, { value: string; expiresAt: number; consentAt: number }>();
+type GraphContext = { accessToken: string | null; tenantId: string | null };
+const refreshInFlight = singleFlight<GraphContext>();
 
 function failure(status: number, code?: string, graphMessage?: string, retryAfterSeconds?: number): GraphFailure {
   if (status === 401) return { state: "unauthenticated", status, code, message: "Your Microsoft session expired. Sign in again." };
@@ -34,28 +37,35 @@ function failure(status: number, code?: string, graphMessage?: string, retryAfte
   return { state: "error", status, code, message: status >= 500 ? "Microsoft Graph is temporarily unavailable." : graphMessage || "The Microsoft Graph request failed." };
 }
 
-async function context(request: NextRequest) {
+async function resolveContext(request: NextRequest): Promise<GraphContext> {
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
   if (typeof token?.userId !== "string") return { accessToken: null, tenantId: null };
-  const user = await db.appUser.findUnique({ where: { id: token.userId }, include: { tenantAccess: true } });
+  const user = await db.appUser.findUnique({ where: { id: token.userId }, select: { status: true, organizationId: true, role: true, tenantScope: true, tenantAccess: { select: { tenantId: true } } } });
   if (!user || user.status !== "ACTIVE") return { accessToken: null, tenantId: null };
   const requestedTenantId = request.cookies.get("cloptyx-tenant")?.value;
-  const candidates = await db.tenant.findMany({ where: { organizationId: user.organizationId, disabledAt: null }, orderBy: [{ pinned: "desc" }, { lastSyncAt: "desc" }, { connectedAt: "desc" }] });
+  const candidates = await db.tenant.findMany({ where: { organizationId: user.organizationId, disabledAt: null }, orderBy: [{ pinned: "desc" }, { lastSyncAt: "desc" }, { connectedAt: "desc" }], select: { id: true, microsoftTenantId: true, lastConsentAt: true, encryptedRefreshToken: true } });
   const tenant = candidates.find((item) => item.id === requestedTenantId && canAccessTenant(user, item.id)) ?? candidates.find((item) => canAccessTenant(user, item.id));
   if (!tenant) return { accessToken: null, tenantId: null };
   const consentAt = tenant.lastConsentAt?.getTime() ?? 0;
   const cached = accessTokens.get(tenant.id);
   if (cached && cached.consentAt === consentAt && cached.expiresAt > Date.now() + 60_000) return { accessToken: cached.value, tenantId: tenant.microsoftTenantId };
-  try {
-    const refreshed = await refreshMicrosoftToken(decryptSecret(tenant.encryptedRefreshToken));
-    if (refreshed.refresh_token) await db.tenant.update({ where: { id: tenant.id }, data: { encryptedRefreshToken: encryptSecret(refreshed.refresh_token), connectionStatus: "CONNECTED", lastSyncAt: new Date() } });
-    accessTokens.set(tenant.id, { value: refreshed.access_token!, expiresAt: Date.now() + (refreshed.expires_in ?? 3600) * 1000, consentAt });
-    return { accessToken: refreshed.access_token!, tenantId: tenant.microsoftTenantId };
-  } catch {
-    await db.tenant.update({ where: { id: tenant.id }, data: { connectionStatus: "NEEDS_ATTENTION", permissionStatus: "expired" } });
-    return { accessToken: null, tenantId: tenant.microsoftTenantId };
-  }
+  return refreshInFlight(`${tenant.id}:${consentAt}`, async () => {
+    // Another request may have completed renewal while this request read the DB.
+    const renewed = accessTokens.get(tenant.id);
+    if (renewed && renewed.consentAt === consentAt && renewed.expiresAt > Date.now() + 60_000) return { accessToken: renewed.value, tenantId: tenant.microsoftTenantId };
+    try {
+      const refreshed = await refreshMicrosoftToken(decryptSecret(tenant.encryptedRefreshToken));
+      if (refreshed.refresh_token) await db.tenant.update({ where: { id: tenant.id }, data: { encryptedRefreshToken: encryptSecret(refreshed.refresh_token), connectionStatus: "CONNECTED", lastSyncAt: new Date() } });
+      accessTokens.set(tenant.id, { value: refreshed.access_token!, expiresAt: Date.now() + (refreshed.expires_in ?? 3600) * 1000, consentAt });
+      return { accessToken: refreshed.access_token!, tenantId: tenant.microsoftTenantId };
+    } catch {
+      await db.tenant.update({ where: { id: tenant.id }, data: { connectionStatus: "NEEDS_ATTENTION", permissionStatus: "expired" } });
+      return { accessToken: null, tenantId: tenant.microsoftTenantId };
+    }
+  });
 }
+
+const context = memoizeRequest(resolveContext);
 
 export async function graphRequest<T>(request: NextRequest, pathOrUrl: string, options?: { cacheSeconds?: number }): Promise<GraphResult<T>> {
   const { accessToken, tenantId } = await context(request);
