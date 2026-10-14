@@ -14,7 +14,7 @@ const MAX_PAGES = 20;
 type CacheEntry = { expiresAt: number; fetchedAt: string; value: unknown };
 const responseCache = new Map<string, CacheEntry>();
 const inFlightRequests = new Map<string, Promise<GraphResult<unknown>>>();
-const accessTokens = new Map<string, { value: string; expiresAt: number }>();
+const accessTokens = new Map<string, { value: string; expiresAt: number; consentAt: number }>();
 
 function failure(status: number, code?: string, graphMessage?: string, retryAfterSeconds?: number): GraphFailure {
   if (status === 401) return { state: "unauthenticated", status, code, message: "Your Microsoft session expired. Sign in again." };
@@ -43,12 +43,13 @@ async function context(request: NextRequest) {
   const candidates = await db.tenant.findMany({ where: { organizationId: user.organizationId, disabledAt: null }, orderBy: [{ pinned: "desc" }, { lastSyncAt: "desc" }, { connectedAt: "desc" }] });
   const tenant = candidates.find((item) => item.id === requestedTenantId && canAccessTenant(user, item.id)) ?? candidates.find((item) => canAccessTenant(user, item.id));
   if (!tenant) return { accessToken: null, tenantId: null };
+  const consentAt = tenant.lastConsentAt?.getTime() ?? 0;
   const cached = accessTokens.get(tenant.id);
-  if (cached && cached.expiresAt > Date.now() + 60_000) return { accessToken: cached.value, tenantId: tenant.microsoftTenantId };
+  if (cached && cached.consentAt === consentAt && cached.expiresAt > Date.now() + 60_000) return { accessToken: cached.value, tenantId: tenant.microsoftTenantId };
   try {
     const refreshed = await refreshMicrosoftToken(decryptSecret(tenant.encryptedRefreshToken));
     if (refreshed.refresh_token) await db.tenant.update({ where: { id: tenant.id }, data: { encryptedRefreshToken: encryptSecret(refreshed.refresh_token), connectionStatus: "CONNECTED", lastSyncAt: new Date() } });
-    accessTokens.set(tenant.id, { value: refreshed.access_token!, expiresAt: Date.now() + (refreshed.expires_in ?? 3600) * 1000 });
+    accessTokens.set(tenant.id, { value: refreshed.access_token!, expiresAt: Date.now() + (refreshed.expires_in ?? 3600) * 1000, consentAt });
     return { accessToken: refreshed.access_token!, tenantId: tenant.microsoftTenantId };
   } catch {
     await db.tenant.update({ where: { id: tenant.id }, data: { connectionStatus: "NEEDS_ATTENTION", permissionStatus: "expired" } });
@@ -64,7 +65,7 @@ export async function graphRequest<T>(request: NextRequest, pathOrUrl: string, o
   const cacheSeconds = request.nextUrl.searchParams.has("refresh") ? 0 : options?.cacheSeconds ?? 60;
   const cacheKey = `${tenantId}:${url}`;
   const cached = responseCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return { ok: true, data: cached.value as T, fetchedAt: cached.fetchedAt };
+  if (cacheSeconds > 0 && cached && cached.expiresAt > Date.now()) return { ok: true, data: cached.value as T, fetchedAt: cached.fetchedAt };
 
   const activeRequest = inFlightRequests.get(cacheKey);
   if (activeRequest) return activeRequest as Promise<GraphResult<T>>;

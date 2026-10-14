@@ -1,4 +1,4 @@
-import { AppWindow, Archive, Article, ArrowsClockwise, Bell, Buildings, CalendarCheck, Certificate, ChartLineUp, Chats, CheckCircle, ClipboardText, Code, CreditCard, Crown, Cube, Database, Detective, DeviceMobile, DownloadSimple, EnvelopeSimple, Files, Fingerprint, Gauge, Gear, Globe, Handshake, HardDrive, Headset, House, IdentificationBadge, Info, Key, Laptop, Lightbulb, LockKey, LockLaminated, Mailbox, MapPin, Password, Plugs, Pulse, Robot, RocketLaunch, Scroll, Share, ShareNetwork, Shield, ShieldCheck, ShieldChevron, ShieldStar, SignIn, SlidersHorizontal, Stack, Storefront, Ticket, TreeStructure, UserCheck, UserFocus, UsersFour, UsersThree, WarningDiamond, WarningOctagon, Wrench } from "@phosphor-icons/react/ssr";
+import { AppWindow, Archive, Article, ArrowsClockwise, Bell, Buildings, CalendarCheck, Certificate, ChartLineUp, Chats, CheckCircle, ClipboardText, Code, CreditCard, Crown, Cube, Database, DeviceMobile, DownloadSimple, EnvelopeSimple, Files, Fingerprint, Gear, Globe, Handshake, HardDrive, Headset, House, IdentificationBadge, Info, Key, Laptop, Lightbulb, LockKey, LockLaminated, Mailbox, MapPin, Password, Plugs, Pulse, Robot, RocketLaunch, Scroll, Share, ShareNetwork, Shield, ShieldCheck, ShieldStar, SignIn, SlidersHorizontal, Stack, Storefront, Ticket, TreeStructure, UserCheck, UserFocus, UsersFour, UsersThree, WarningDiamond, WarningOctagon, Wrench } from "@phosphor-icons/react/ssr";
 
 import type { Icon } from "@phosphor-icons/react/dist/lib/types";
 export type NavigationItem = { slug: string; label: string; icon: Icon; availability?: "live" | "planned" };
@@ -8,30 +8,26 @@ export const navigation: NavigationGroup[] = [
   { title: "Overview", items: [
     { slug: "overview", label: "Tenant Overview", icon: House, availability: "live" },
     { slug: "executive-summary", label: "Executive Summary", icon: Article, availability: "live" },
-    { slug: "security-posture", label: "Security Posture", icon: Gauge, availability: "planned" },
-    { slug: "recent-activity", label: "Recent Changes", icon: Pulse, availability: "live" },
   ] },
   { title: "Security", items: [
     { slug: "secure-score", label: "Microsoft Secure Score", icon: ShieldCheck, availability: "live" },
     { slug: "compliance-report", label: "Compliance Report", icon: ClipboardText, availability: "live" },
     { slug: "critical-findings", label: "Critical Findings", icon: WarningOctagon, availability: "live" },
     { slug: "recommendations", label: "Recommendations", icon: Lightbulb, availability: "live" },
-    { slug: "defender-signals", label: "Defender Signals", icon: Detective, availability: "planned" },
     { slug: "audit-logs", label: "Audit Logs", icon: Scroll, availability: "live" },
-    { slug: "risky-events", label: "Risky Events", icon: WarningDiamond, availability: "planned" },
+    { slug: "risky-events", label: "Risky Events", icon: WarningDiamond, availability: "live" },
   ] },
   { title: "Identity", items: [
     { slug: "users", label: "Users", icon: UsersThree, availability: "live" },
     { slug: "guest-users", label: "Guest Accounts", icon: UserFocus, availability: "live" },
-    { slug: "privileged-roles", label: "Privileged Roles", icon: Crown, availability: "planned" },
-    { slug: "authentication-methods", label: "Authentication Methods", icon: Password, availability: "planned" },
-    { slug: "mfa-registration", label: "MFA Registration", icon: ShieldStar, availability: "planned" },
-    { slug: "identity-risk", label: "Identity Risk", icon: IdentificationBadge, availability: "planned" },
-    { slug: "sign-in-activity", label: "Sign-in Activity", icon: SignIn, availability: "planned" },
+    { slug: "privileged-roles", label: "Privileged Roles", icon: Crown, availability: "live" },
+    { slug: "authentication-methods", label: "Authentication Methods", icon: Password, availability: "live" },
+    { slug: "mfa-registration", label: "MFA Registration", icon: ShieldStar, availability: "live" },
+    { slug: "identity-risk", label: "Identity Risk", icon: IdentificationBadge, availability: "live" },
+    { slug: "sign-in-activity", label: "Sign-in Activity", icon: SignIn, availability: "live" },
   ] },
   { title: "Access Control", items: [
     { slug: "conditional-access", label: "Conditional Access", icon: LockKey, availability: "live" },
-    { slug: "authentication-strengths", label: "Authentication Strengths", icon: ShieldChevron, availability: "live" },
     { slug: "named-locations", label: "Named Locations", icon: MapPin, availability: "live" },
     { slug: "access-reviews", label: "Access Reviews", icon: UserCheck, availability: "live" },
     { slug: "entitlement-management", label: "Entitlement Management", icon: UsersFour, availability: "live" },

@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import type { ChartDatum, ComplianceControl, ComplianceFramework, DashboardRow, DashboardSectionModel, FindingRecord, GraphFailure, LicenceInventoryRecord, RecommendationRecord } from "./types";
 import { getCurrentUser, getOrganizations } from "./services/organization";
+import { getAuthenticationRegistrations, getRiskDetections, getRiskyUsers, getRoleAssignments, getSignIns } from "./services/identity-security";
+import { buildIdentitySecurityModel, identitySections, type IdentitySection } from "@/lib/view-models/identity-security";
 import { getGroups, getUsers } from "./services/identity";
 import { getDomains, getSubscribedSkus } from "./services/governance";
 import { getAutopilotProfiles, getCompliancePolicies, getConfigurationPolicies, getDeviceConfigurations, getDirectoryDevices, getDriverUpdateProfiles, getEndpointSecurityIntents, getEnrollmentConfigurations, getFeatureUpdateProfiles, getManagedDevices, getPowerShellScripts, getQualityUpdateProfiles, getRemediationScripts, getSecurityBaselineIntents, getSecurityBaselineTemplates, getShellScripts, getUpdateRings, type IntunePolicy } from "./services/devices";
@@ -12,7 +14,7 @@ import { extractSafeLinks, plainTextFromHtml, recommendationSummary, safeExterna
 import { buildLicenceInventory, sumKnownLicenceUnits } from "@/lib/view-models/licences";
 import { classifyFindingSeverity } from "@/lib/view-models/security";
 import { calculateEvidenceCompleteness, calculateFrameworkReadiness } from "@/lib/view-models/frameworks";
-import { getSectionBundle, permissionBundles } from "@/lib/permissions/catalog";
+import { getSectionBundle, permissionBundles, sectionPermissionScopes } from "@/lib/permissions/catalog";
 import { buildCloptyxFrameworks } from "@/lib/frameworks/catalog";
 import { isMicrosoft365Control } from "@/lib/frameworks/engine";
 import { getMailboxUsage, getOneDriveUsage, getSharePointUsage, getTeamsUsage } from "./services/workloads";
@@ -41,7 +43,7 @@ const chart = (name: string, value: unknown, color?: string): ChartDatum => ({
 const finiteUnit = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 
 function failed(section: string, title: string, error: GraphFailure): DashboardSectionModel {
-  const bundle = getSectionBundle(section); const permissions = bundle.permissions.filter((permission) => permission.currentlyUsed);
+  const bundle = getSectionBundle(section); const scopeNames = sectionPermissionScopes[section]; const permissions = permissionBundles.flatMap((item) => item.permissions).filter((permission) => scopeNames ? scopeNames.includes(permission.name) : bundle.permissions.includes(permission) && permission.currentlyUsed);
   return { section, title, description: "Live Microsoft Graph data", source: "Microsoft Graph", state: error.state, message: error.message, fetchedAt: now(), metrics: [], rows: [], charts: {}, permissionRequirement: error.state === "permission" ? { bundleId: bundle.id, bundleName: bundle.name, scopes: permissions.map((permission) => permission.name), feature: bundle.description, dataRead: permissions.map((permission) => permission.feature).join(", "), adminConsent: permissions.some((permission) => permission.adminConsent), requiredRole: [...new Set(permissions.map((permission) => permission.role))].join("; ") || "No additional role", requiredLicence: [...new Set(permissions.map((permission) => permission.licence))].join("; ") || "No additional licence" } : undefined };
 }
 
@@ -603,8 +605,8 @@ async function executiveSummaryModel(request: NextRequest): Promise<DashboardSec
   const postureInputs = [scorePercent, deviceCoverage, accessCoverage].filter((value): value is number => value !== null);
   const posture = postureInputs.length ? Math.round(postureInputs.reduce((sum, value) => sum + value, 0) / postureInputs.length) : null;
   const rows: DashboardRow[] = [
-    ...findings.rows.slice(0, 5).map((row) => ({ ...row, secondary: `Risk: ${row.secondary}` })),
-    ...recommendations.rows.slice(0, 5).map((row) => ({ ...row, id: `action-${row.id}`, secondary: `Next action: ${row.secondary}` })),
+    ...findings.rows.slice(0, 5).map((row) => ({ ...row, secondary: `Risk: ${row.secondary}`, href: `/dashboard/critical-findings?record=${encodeURIComponent(row.id)}` })),
+    ...recommendations.rows.slice(0, 5).map((row) => ({ ...row, id: `action-${row.id}`, secondary: `Next action: ${row.secondary}`, href: `/dashboard/recommendations?record=${encodeURIComponent(row.id)}` })),
   ];
   return { section: "executive-summary", title: "Executive Summary", description: "Management view of Microsoft 365 risk, readiness, improvement priorities, and data confidence.", source: "Microsoft Graph + Cloptyx", state: "ready", fetchedAt: score.fetchedAt, metrics: [metric("posture", "Cloptyx posture", posture === null ? null : `${posture}%`, "Calculated from available security, device, and access-control signals"), metric("secureScore", "Microsoft Secure Score", scorePercent === null ? null : `${scorePercent}%`), metric("risks", "Priority risks", findings.findings?.length ?? null), metric("actions", "Improvement actions", recommendations.recommendations?.length ?? null), metric("devices", "Device coverage", deviceCoverage === null ? null : `${deviceCoverage}%`), metric("licences", "Licence utilization", licenceUse === null ? null : `${licenceUse}%`), metric("confidence", "Data confidence", `${postureInputs.length} of 3 domains`)], rows, charts: { donut: findings.charts.donut, bar: recommendations.charts.bar, line: score.charts.line } };
 }
@@ -834,6 +836,12 @@ function unsupported(section: string, title: string, message: string): Dashboard
 }
 
 export async function loadDashboardSection(request: NextRequest, section: string): Promise<DashboardSectionModel> {
+  const identityLoaders = { "privileged-roles": getRoleAssignments, "authentication-methods": getAuthenticationRegistrations, "mfa-registration": getAuthenticationRegistrations, "identity-risk": getRiskyUsers, "risky-events": getRiskDetections, "sign-in-activity": getSignIns };
+  if (Object.prototype.hasOwnProperty.call(identityLoaders, section)) {
+    const key = section as IdentitySection;
+    const result = await identityLoaders[key](request);
+    return result.ok ? buildIdentitySecurityModel(key, result.data.items, result.fetchedAt) : failed(section, identitySections[key].title, result.error);
+  }
   switch (section) {
     case "overview": return tenantOverviewModel(request);
     case "executive-summary": return executiveSummaryModel(request);
@@ -891,7 +899,8 @@ export async function loadDashboardSection(request: NextRequest, section: string
     case "retention-dlp": return getRetentionDlpModel();
     case "reports": {
       const report = await executiveSummaryModel(request);
-      return { ...report, section: "reports", title: "Reports", description: "Management reporting built from the currently available Microsoft Graph signals." };
+      const [findings, recommendations] = await Promise.all([secureScoreModel(request, "critical-findings"), secureScoreModel(request, "recommendations")]);
+      return { ...report, section: "reports", title: "Reports", description: "Management reporting built from the currently available Microsoft Graph signals.", rows: [...findings.rows, ...recommendations.rows.map((row) => ({ ...row, id: `action-${row.id}` }))], findings: findings.findings, recommendations: recommendations.recommendations };
     }
     case "automation": return unsupported(section, "Automation", "Remediation execution is not yet implemented. Live tenant changes are never simulated or fabricated.");
     case "customer-tenants": return unsupported(section, "Customer Tenants", "Multi-tenant portfolio management is planned. No tenant totals are calculated until a validated customer-tenant data source is connected.");

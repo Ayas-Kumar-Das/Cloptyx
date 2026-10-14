@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowCounterClockwise as RotateCcw, Eye } from "@phosphor-icons/react/ssr";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { SearchInput } from "@/components/forms/SearchInput";
 import { DetailsDrawer } from "@/components/overlays/DetailsDrawer";
@@ -12,6 +13,11 @@ const severityRank = { Critical: 3, High: 2, Significant: 1 };
 
 export function FindingsTable({ findings, initialSeverity = "all" }: { findings: FindingRecord[]; initialSeverity?: string }) {
   const [query, setQuery] = useState(""); const [severity, setSeverity] = useState(initialSeverity); const [service, setService] = useState("all"); const [domain, setDomain] = useState("all"); const [evidence, setEvidence] = useState("all"); const [status, setStatus] = useState("all"); const [impact, setImpact] = useState("all"); const [sort, setSort] = useState<Sort>("severity"); const [pageSize, setPageSize] = useState(25); const [page, setPage] = useState(1); const [selected, setSelected] = useState<FindingRecord | null>(null);
+  const params = useSearchParams();
+  const recordId = params.get("record");
+  useEffect(() => {
+    if (recordId) setSelected(findings.find((item) => item.id === recordId) ?? null);
+  }, [recordId, findings]);
   const services = useMemo(() => [...new Set(findings.map((item) => item.service))].sort(), [findings]);
   const domains = useMemo(() => [...new Set(findings.map((item) => item.category))].sort(), [findings]);
   const filtered = useMemo(() => findings.filter((item) => `${item.title} ${item.category} ${item.service} ${item.evidence}`.toLowerCase().includes(query.trim().toLowerCase()) && (severity === "all" || item.severity === severity) && (service === "all" || item.service === service) && (domain === "all" || item.category === domain) && (evidence === "all" || item.evidenceStatus === evidence) && (status === "all" || item.status === status) && (impact === "all" || impact === "high" && item.scoreOpportunity >= 10 || impact === "medium" && item.scoreOpportunity >= 5 && item.scoreOpportunity < 10 || impact === "low" && item.scoreOpportunity < 5)).sort((a, b) => sort === "impact" ? b.scoreOpportunity - a.scoreOpportunity : sort === "scope" ? b.affectedResources.length - a.affectedResources.length : sort === "oldest" ? String(a.firstObserved).localeCompare(String(b.firstObserved)) : sort === "newest" ? String(b.firstObserved).localeCompare(String(a.firstObserved)) : sort === "due" ? String(a.dueDate).localeCompare(String(b.dueDate)) : sort === "service" ? a.service.localeCompare(b.service) : sort === "domain" ? a.category.localeCompare(b.category) : severityRank[b.severity] - severityRank[a.severity]), [domain, evidence, findings, impact, query, service, severity, sort, status]);

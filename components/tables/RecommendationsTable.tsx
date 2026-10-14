@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowCounterClockwise as RotateCcw, Eye } from "@phosphor-icons/react/ssr";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { SearchInput } from "@/components/forms/SearchInput";
 import { DetailsDrawer } from "@/components/overlays/DetailsDrawer";
@@ -11,6 +12,11 @@ const conciseImpact = (item: RecommendationRecord) => item.scoreOpportunity > 0 
 
 export function RecommendationsTable({ recommendations, initialService = "all" }: { recommendations: RecommendationRecord[]; initialService?: string }) {
   const [query, setQuery] = useState(""); const [view, setView] = useState("all"); const [priority, setPriority] = useState("all"); const [service, setService] = useState(initialService); const [domain, setDomain] = useState("all"); const [effort, setEffort] = useState("all"); const [framework, setFramework] = useState("all"); const [pageSize, setPageSize] = useState(25); const [page, setPage] = useState(1); const [selected, setSelected] = useState<RecommendationRecord | null>(null);
+  const params = useSearchParams();
+  const recordId = params.get("record");
+  useEffect(() => {
+    if (recordId) setSelected(recommendations.find((item) => item.id === recordId) ?? null);
+  }, [recordId, recommendations]);
   const services = useMemo(() => [...new Set(recommendations.map((item) => item.service))].sort(), [recommendations]); const domains = useMemo(() => [...new Set(recommendations.map((item) => item.category))].sort(), [recommendations]); const efforts = useMemo(() => [...new Set(recommendations.flatMap((item) => item.effort ? [item.effort] : []))].sort(), [recommendations]); const frameworks = useMemo(() => [...new Set(recommendations.flatMap((item) => item.relatedFrameworks))].sort(), [recommendations]);
   const filtered = useMemo(() => recommendations.filter((item) => `${item.title} ${item.category} ${item.service} ${item.relatedFinding}`.toLowerCase().includes(query.trim().toLowerCase()) && (priority === "all" || item.priority === priority) && (service === "all" || item.service === service) && (domain === "all" || item.category === domain) && (effort === "all" || item.effort === effort) && (framework === "all" || item.relatedFrameworks.includes(framework)) && (view === "all" || view === "impact" && item.priority === "P1" || view === "quick" && item.effort?.toLowerCase() === "low" || view === "identity" && /identity|azuread|entra/i.test(`${item.category} ${item.service}`) || view === "device" && /device|intune|endpoint/i.test(`${item.category} ${item.service}`) || view === "collaboration" && /exchange|sharepoint|teams|onedrive/i.test(item.service) || view === "data" && /purview|data|information/i.test(`${item.category} ${item.service}`) || view === "licence" && item.licenceRequirement !== "Not reported by Microsoft Graph" || view === "manual" && !item.implementationLocation)).sort((a, b) => b.scoreOpportunity - a.scoreOpportunity), [domain, effort, framework, priority, query, recommendations, service, view]);
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize)); const current = Math.min(page, pages); const visible = filtered.slice((current - 1) * pageSize, current * pageSize); useEffect(() => setPage(1), [domain, effort, framework, pageSize, priority, query, service, view]);

@@ -33,6 +33,7 @@ export type DashboardRow = {
   timestamp?: string;
   category?: string;
   correlationId?: string;
+  href?: string;
   properties?: Record<string, unknown>;
   raw?: Record<string, unknown>;
   reference?: {

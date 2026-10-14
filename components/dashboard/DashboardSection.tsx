@@ -3,6 +3,7 @@
 import { ArrowClockwise, CaretRight } from "@phosphor-icons/react/ssr";
 import { useSession } from "next-auth/react";
 import { useEffect, useMemo, useState } from "react";
+import { PdfExportButton } from "./PdfExportButton";
 import { SectionContent } from "./SectionContent";
 import type { ChartDatum, DashboardSectionModel } from "@/lib/graph/types";
 import { navigationItems } from "@/lib/navigation";
@@ -10,7 +11,7 @@ import { LoadingScreen } from "@/components/states/LoadingScreen";
 import { DashboardMotion } from "@/components/motion/DashboardMotion";
 
 const clientCache = new Map<string, DashboardSectionModel>();
-const DASHBOARD_MODEL_VERSION = "2026-08-01.2";
+const DASHBOARD_MODEL_VERSION = "2026-10-14.1";
 
 function sanitizeModel(model: DashboardSectionModel): DashboardSectionModel {
   const cleanData = (data: ChartDatum[]): ChartDatum[] => Array.isArray(data) ? data.filter((item) => item && typeof item.name === "string" && typeof item.value === "number" && Number.isFinite(item.value) && item.value >= 0) : [];
@@ -83,9 +84,9 @@ export function DashboardSection({ section }: { section: string }) {
         <h1>{model.title}</h1>
         <p>{model.description}</p>
       </div>
-      <div className="dashboard-masthead-actions"><button onClick={() => setRequestId(Date.now())} disabled={loading || model.source === "Cloptyx"} className="dashboard-control flex h-10 shrink-0 items-center gap-2 border border-[var(--border)] bg-[var(--surface-muted)] px-4 text-[13px] font-semibold text-[var(--text)] disabled:opacity-40"><ArrowClockwise className={`size-[17px] text-[var(--accent-text)] ${loading ? "animate-spin" : ""}`} weight="bold" />Refresh</button></div>
+      <div className="dashboard-masthead-actions flex flex-wrap items-start gap-2">{model.state === "ready" && model.source !== "Cloptyx" && model.section !== "compliance-report" && <PdfExportButton model={model} />}<button onClick={() => setRequestId(Date.now())} disabled={loading || model.source === "Cloptyx"} className="dashboard-control flex h-10 shrink-0 items-center gap-2 border border-[var(--border)] bg-[var(--surface-muted)] px-4 text-[13px] font-semibold text-[var(--text)] disabled:opacity-40"><ArrowClockwise className={`size-[17px] text-[var(--accent-text)] ${loading ? "animate-spin" : ""}`} weight="bold" />Refresh</button></div>
       <div className="dashboard-status-rail"><span className="font-bold text-[var(--text)]">{model.source.toUpperCase()}</span><span>{validRefresh ? `UPDATED ${refreshed.toLocaleString()}` : "REFRESH TIME UNAVAILABLE"}</span><span className={`flex items-center gap-1.5 font-bold ${freshness === "Live" ? "text-[var(--success)]" : "text-[var(--accent-text)]"}`}><span className="size-1.5 rounded-full bg-current" />{model.source === "Cloptyx" ? "PLATFORM INFORMATION" : freshness.toUpperCase()}</span>{completeness !== null && <span>DATA {completeness}%</span>}<span>TENANT {session?.tenantId ? `${session.tenantId.slice(0, 8)}...` : "UNAVAILABLE"}</span></div>
     </header>
-    <SectionContent model={model} />
+    <SectionContent model={model} onRecheck={() => setRequestId(Date.now())} />
   </div></DashboardMotion>;
 }

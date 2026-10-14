@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { CircleNotch } from "@phosphor-icons/react/ssr";
 import { useState } from "react";
 import { DataTable } from "@/components/tables/DataTable";
@@ -24,8 +25,10 @@ const DashboardCharts = dynamic(() => import("@/components/charts/DashboardChart
   loading: () => <div className="surface-panel grid min-h-64 place-items-center text-center"><div><CircleNotch className="mx-auto size-5 animate-spin text-[var(--accent)]" weight="bold" /><p className="mt-3 text-sm text-[var(--text-muted)]">Loading visualizations...</p></div></div>,
 });
 
+const executiveMetricRoutes: Record<string, string> = { posture: "compliance-report", secureScore: "secure-score", risks: "critical-findings", actions: "recommendations", devices: "device-compliance", licences: "licenses", confidence: "compliance-report" };
+
 function Metrics({ model }: { model: DashboardSectionModel }) {
-  return <section className="dashboard-kpi-container metric-deck" aria-label="Summary metrics"><div className="metric-deck-heading"><h2>At a glance</h2><span>{model.metrics.length} indicators</span></div><MagicBento className="dashboard-kpi-grid">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} />)}</MagicBento></section>;
+  return <section className="dashboard-kpi-container metric-deck" aria-label="Summary metrics"><div className="metric-deck-heading"><h2>At a glance</h2><span>{model.metrics.length} indicators</span></div><MagicBento className="dashboard-kpi-grid">{model.metrics.map((item) => <MetricCard key={item.id} metric={item} href={model.section === "executive-summary" && executiveMetricRoutes[item.id] ? `/dashboard/${executiveMetricRoutes[item.id]}` : undefined} />)}</MagicBento></section>;
 }
 
 function Table({ model, title, initialStatus = "all" }: { model: DashboardSectionModel; title: string; initialStatus?: string }) {
@@ -49,28 +52,30 @@ function LicencesContent({ model }: { model: DashboardSectionModel }) {
 }
 
 function FindingsContent({ model }: { model: DashboardSectionModel }) {
-  const [severity, setSeverity] = useState<string | null>(null);
+  const params = useSearchParams();
+  const [severity, setSeverity] = useState<string | null>(params.get("severity"));
   return <div className="space-y-7"><Metrics model={model} />{model.charts.donut && <InteractiveBarChart title="Findings by severity" description="Compare classified findings and select a severity to filter the table." data={model.charts.donut.data} selected={severity} onSelect={(value) => setSeverity((current) => current === value ? null : value)} />}{model.findings ? <FindingsTable key={severity ?? "all"} findings={model.findings} initialSeverity={severity ?? "all"} /> : <StatePanel state="empty" message="No classified findings were returned." />}</div>;
 }
 
 function RecommendationsContent({ model }: { model: DashboardSectionModel }) {
-  const [service, setService] = useState<string | null>(null);
+  const params = useSearchParams();
+  const [service, setService] = useState<string | null>(params.get("service"));
   return <div className="space-y-7"><Metrics model={model} />{model.charts.bar && <InteractiveBarChart title="Recommendations by Microsoft service" description="Compare action volume and select a service to filter the table." data={model.charts.bar.data} selected={service} onSelect={(value) => setService((current) => current === value ? null : value)} />}{model.recommendations ? <RecommendationsTable key={service ?? "all"} recommendations={model.recommendations} initialService={service ?? "all"} /> : <StatePanel state="empty" message="No recommendations were returned." />}</div>;
 }
 
 function OverviewContent({ model }: { model: DashboardSectionModel }) {
   const router = useRouter();
   const inventoryRoutes: Record<string, string> = { Users: "users", Groups: "groups", Applications: "applications", "Entra devices": "devices", "Intune devices": "intune-overview" };
-  return <div className="space-y-6"><Metrics model={model} /><div className="overview-signal-grid">{model.charts.bar && <InteractiveBarChart title="Tenant inventory" description="Select an inventory area to open its records" data={model.charts.bar.data} onSelect={(name) => router.push(`/dashboard/${inventoryRoutes[name] ?? "overview"}`)} />}{model.charts.donut && <InteractiveBarChart title="Identity composition" description="Open member or guest identities" data={model.charts.donut.data} onSelect={(name) => router.push(name === "Guests" ? "/dashboard/guest-users" : "/dashboard/users")} />}</div><Table model={model} title="Tenant identity and recent material changes" /></div>;
+  return <div className="space-y-6"><Metrics model={model} /><div className="overview-signal-grid">{model.charts.bar && <InteractiveBarChart title="Tenant inventory" description="Select an inventory area to open its records" data={model.charts.bar.data} onSelect={(name) => router.push(`/dashboard/${inventoryRoutes[name] ?? "overview"}`)} />}{model.charts.donut && <InteractiveBarChart title="Identity composition" description="Open member or guest identities" data={model.charts.donut.data} onSelect={(name) => router.push(name === "Guests" ? "/dashboard/guest-users" : "/dashboard/users")} />}</div></div>;
 }
 
 function ExecutiveContent({ model }: { model: DashboardSectionModel }) {
   const router = useRouter();
-  return <div className="space-y-7"><Metrics model={model} /><div className="grid gap-5 xl:grid-cols-2">{model.charts.donut && <InteractiveBarChart title="Priority risk distribution" description="Select a severity to open Critical Findings" data={model.charts.donut.data} onSelect={() => router.push("/dashboard/critical-findings")} />}{model.charts.bar && <InteractiveBarChart title="Improvement opportunities by service" description="Select a service to open Recommendations" data={model.charts.bar.data} onSelect={() => router.push("/dashboard/recommendations")} />}</div>{model.charts.line ? <DashboardCharts charts={{ line: model.charts.line }} /> : <div className="surface-panel p-5 text-sm text-slate-500">Historical comparison will become available after multiple Microsoft Secure Score assessments.</div>}<Table model={model} title="Top risks and recommended next actions" /></div>;
+  return <div className="space-y-7"><Metrics model={model} /><div className="grid gap-5 xl:grid-cols-2">{model.charts.donut && <InteractiveBarChart title="Priority risk distribution" description="Select a severity to open Critical Findings" data={model.charts.donut.data} onSelect={(severity) => router.push(`/dashboard/critical-findings?severity=${encodeURIComponent(severity)}`)} />}{model.charts.bar && <InteractiveBarChart title="Improvement opportunities by service" description="Select a service to open Recommendations" data={model.charts.bar.data} onSelect={(service) => router.push(`/dashboard/recommendations?service=${encodeURIComponent(service)}`)} />}</div>{model.charts.line ? <DashboardCharts charts={{ line: model.charts.line }} /> : <div className="surface-panel p-5 text-sm text-slate-500">Historical comparison will become available after multiple Microsoft Secure Score assessments.</div>}<Table model={model} title="Top risks and recommended next actions" /></div>;
 }
 
-export function SectionContent({ model }: { model: DashboardSectionModel }) {
-  if (model.state === "permission" && model.permissionRequirement) return <MissingPermissionPanel requirement={model.permissionRequirement} />;
+export function SectionContent({ model, onRecheck }: { model: DashboardSectionModel; onRecheck?: () => void }) {
+  if (model.state === "permission" && model.permissionRequirement) return <MissingPermissionPanel requirement={model.permissionRequirement} onRecheck={onRecheck} />;
   if (model.state !== "ready") return <StatePanel state={model.state} message={model.message} />;
   const activity = ["audit-logs", "recent-activity", "notifications"].includes(model.section);
   const security = ["secure-score", "executive-summary"].includes(model.section);
@@ -80,7 +85,7 @@ export function SectionContent({ model }: { model: DashboardSectionModel }) {
 
   if (overview) return <OverviewContent model={model} />;
   if (activity) return <GenericModuleContent model={model} title="Activity timeline" />;
-  if (model.section === "compliance-report") return <div className="space-y-7"><Metrics model={model} />{model.compliance && <ComplianceWorkspace data={model.compliance} />}</div>;
+  if (model.section === "compliance-report") return <div className="space-y-7"><Metrics model={model} />{model.compliance && <ComplianceWorkspace data={model.compliance} model={model} />}</div>;
   if (model.section === "users" || model.section === "guest-users") return <UsersContent model={model} />;
   if (model.section === "licenses") return <LicencesContent model={model} />;
   if (model.section === "critical-findings") return <FindingsContent model={model} />;

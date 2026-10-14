@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { DashboardMetric } from "@/lib/graph/types";
 import {
   Buildings,
@@ -52,12 +53,12 @@ function MetricIcon({ metric }: { metric: DashboardMetric }) {
   return <Key {...props} />;
 }
 
-export function MetricCard({ metric }: { metric: DashboardMetric }) {
+export function MetricCard({ metric, href }: { metric: DashboardMetric; href?: string }) {
   const value = formatValue(metric);
   const valueType = getValueType(metric);
   const size = metric.note || wideMetricIds.has(metric.id) || valueType === "technical" || valueType === "long-text" ? "wide" : "compact";
   const attention = /critical|noncompliant|expired|failed|risk/i.test(metric.label) && typeof metric.value === "number" && metric.value > 0;
-  return <article data-bento-card data-density={metric.note ? "detailed" : "compact"} data-size={size} data-value-type={valueType} className={`metric-card group relative min-w-0 overflow-hidden ${attention ? "is-attention" : ""}`}>
+  const content = <article data-bento-card data-density={metric.note ? "detailed" : "compact"} data-size={size} data-value-type={valueType} className={`metric-card group relative min-w-0 overflow-hidden ${attention ? "is-attention" : ""}`}>
     <div className="metric-icon" aria-hidden="true"><MetricIcon metric={metric} /></div>
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 items-start justify-between gap-3"><p className="min-w-0 text-[11px] font-bold leading-4 text-[var(--text-muted)]">{metric.label.toUpperCase()}</p>{attention && <span className="metric-attention-dot mt-1 size-2 shrink-0 rounded-full" aria-label="Requires attention" />}</div>
@@ -65,4 +66,5 @@ export function MetricCard({ metric }: { metric: DashboardMetric }) {
       {metric.note && <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-[var(--text-muted)]">{metric.note}</p>}
     </div>
   </article>;
+  return href ? <Link href={href} aria-label={`Open ${metric.label} details`} className="block min-w-0 rounded-[var(--radius-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] [&>article]:h-full">{content}</Link> : content;
 }

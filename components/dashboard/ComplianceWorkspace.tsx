@@ -19,6 +19,7 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react/ssr";
 import { useEffect, useMemo, useState } from "react";
+import { PdfExportButton } from "./PdfExportButton";
 import { safeSpreadsheetCell } from "@/lib/compliance/content";
 import type { ComplianceControl, ComplianceControlStatus, ComplianceFramework, DashboardSectionModel } from "@/lib/graph/types";
 import { SearchInput } from "@/components/forms/SearchInput";
@@ -103,20 +104,6 @@ function exportWorkbook(data: ComplianceData) {
   ];
   const workbook = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${sheets.join("")}</Workbook>`;
   downloadFile("cloptyx-compliance-assessment.xml", "application/vnd.ms-excel", workbook);
-}
-
-function printExecutiveReport(data: ComplianceData) {
-  const popup = window.open("", "_blank");
-  if (!popup) return;
-  popup.opener = null;
-  const controls = data.technicalControls;
-  const implemented = controls.filter((item) => item.status === "passed").length;
-  const readiness = controls.length ? Math.round((implemented / controls.length) * 100) : "Unavailable";
-  const escape = (value: unknown) => String(value ?? "Unavailable").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  popup.document.write(`<!doctype html><html><head><title>Cloptyx Compliance Assessment</title><style>body{font-family:Arial,sans-serif;color:#172033;margin:48px}h1{font-size:28px}h2{font-size:18px;margin-top:28px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #dbe2ea;padding:10px;text-align:left;font-size:12px}.note{padding:14px;background:#f3f6fa;font-size:12px;line-height:1.6}</style></head><body><h1>Cloptyx Compliance Assessment</h1><p>Generated ${escape(new Date().toLocaleString())}</p><div class="note">Technical readiness is not regulatory compliance, certification, or audit readiness. Results are limited to supported Microsoft Graph and Secure Score signals.</div><h2>Executive summary</h2><table><tr><th>Technical readiness</th><td>${escape(readiness)}${typeof readiness === "number" ? "%" : ""}</td></tr><tr><th>Technical controls</th><td>${controls.length}</td></tr><tr><th>Mapped frameworks</th><td>${data.frameworks.length}</td></tr><tr><th>Available evidence sources</th><td>${data.evidenceSources.filter((item) => item.state === "ready").length} of ${data.evidenceSources.length}</td></tr></table><h2>Priority findings</h2><table><tr><th>Control</th><th>Status</th><th>Severity</th><th>Service</th></tr>${controls.filter((item) => item.status !== "passed").slice(0, 25).map((item) => `<tr><td>${escape(item.title)}</td><td>${escape(statusLabel[item.status])}</td><td>${escape(item.severity)}</td><td>${escape(item.service)}</td></tr>`).join("")}</table><h2>Limitations</h2><p class="note">${escape(data.sourceNote)}</p></body></html>`);
-  popup.document.close();
-  popup.focus();
-  popup.print();
 }
 
 function StatusBadge({ status }: { status: ComplianceControlStatus }) {
@@ -272,7 +259,7 @@ function validDate(value: string) {
   return Number.isNaN(date.getTime()) ? "Unavailable" : date.toLocaleString();
 }
 
-export function ComplianceWorkspace({ data }: { data: ComplianceData }) {
+export function ComplianceWorkspace({ data, model }: { data: ComplianceData; model: DashboardSectionModel }) {
   const [view, setView] = useState<ViewId>("overview");
-  return <section className="space-y-6"><div className="flex flex-col gap-3 border-b border-[var(--border)] sm:flex-row sm:items-end sm:justify-between"><nav aria-label="Compliance report views" className="app-scrollbar flex min-w-0 gap-1 overflow-x-auto pb-px">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${view === item.id ? "border-[var(--accent)] text-[var(--accent)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-strong)]"}`}><item.icon className="size-4" weight={view === item.id ? "duotone" : "regular"} />{item.label}</button>)}</nav><div className="flex shrink-0 gap-2 pb-2"><button onClick={() => exportWorkbook(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold transition hover:border-[var(--border-strong)]"><Download className="size-4 text-[var(--accent)]" weight="duotone" />Excel workbook</button><button onClick={() => printExecutiveReport(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold transition hover:border-[var(--border-strong)]"><FileCheck2 className="size-4 text-[var(--accent)]" weight="duotone" />Print or PDF</button></div></div>{view === "frameworks" ? <FrameworksView data={data} /> : view === "settings" ? <FrameworkSettingsView data={data} /> : view === "actions" ? <ActionsView data={data} /> : view === "evidence" ? <EvidenceView data={data} /> : view === "coverage" ? <CoverageView data={data} /> : view === "purview" ? <PurviewView /> : <ExecutiveView data={data} />}</section>;
+  return <section className="space-y-6"><div className="flex flex-col gap-3 border-b border-[var(--border)] sm:flex-row sm:items-end sm:justify-between"><nav aria-label="Compliance report views" className="app-scrollbar flex min-w-0 gap-1 overflow-x-auto pb-px">{views.map((item) => <button key={item.id} onClick={() => setView(item.id)} aria-current={view === item.id ? "page" : undefined} className={`flex h-11 shrink-0 items-center gap-2 border-b-2 px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${view === item.id ? "border-[var(--accent)] text-[var(--accent)]" : "border-transparent text-[var(--text-muted)] hover:text-[var(--text-strong)]"}`}><item.icon className="size-4" weight={view === item.id ? "duotone" : "regular"} />{item.label}</button>)}</nav><div className="flex shrink-0 gap-2 pb-2"><button onClick={() => exportWorkbook(data)} className="inline-flex h-9 items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold transition hover:border-[var(--border-strong)]"><Download className="size-4 text-[var(--accent)]" weight="duotone" />Excel workbook</button><PdfExportButton model={model} /></div></div>{view === "frameworks" ? <FrameworksView data={data} /> : view === "settings" ? <FrameworkSettingsView data={data} /> : view === "actions" ? <ActionsView data={data} /> : view === "evidence" ? <EvidenceView data={data} /> : view === "coverage" ? <CoverageView data={data} /> : view === "purview" ? <PurviewView /> : <ExecutiveView data={data} />}</section>;
 }

@@ -7,6 +7,6 @@ export type ConditionalAccessPolicy = AccessObject & { state?: string; condition
 export const getConditionalAccessPolicies = (request: NextRequest) => graphCollection<ConditionalAccessPolicy>(request, "/identity/conditionalAccess/policies?$top=999");
 export const getAuthenticationStrengths = (request: NextRequest) => graphCollection<AccessObject>(request, "/policies/authenticationStrengthPolicies");
 export const getNamedLocations = (request: NextRequest) => graphCollection<AccessObject>(request, "/identity/conditionalAccess/namedLocations?$top=999");
-export const getAccessReviews = (request: NextRequest) => graphCollection<AccessObject>(request, "/identityGovernance/accessReviews/definitions?$top=999");
+export const getAccessReviews = (request: NextRequest) => graphCollection<AccessObject>(request, "/identityGovernance/accessReviews/definitions?$top=100");
 export const getAccessPackageCatalogs = (request: NextRequest) => graphCollection<AccessObject>(request, "/identityGovernance/entitlementManagement/catalogs?$top=999");
 export const getAccessPackages = (request: NextRequest) => graphCollection<AccessObject>(request, "/identityGovernance/entitlementManagement/accessPackages?$top=999");
