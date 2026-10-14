@@ -4,7 +4,7 @@
 
 @font-face {
   font-family: "Pavelt";
-  src: url("/fonts/optimized/e50bd05d6660/pavelt.woff2") format("woff2");
+  src: url("/fonts/pavelt.otf") format("opentype");
   font-display: swap;
   font-style: normal;
   font-weight: 400;
@@ -12,7 +12,7 @@
 
 @font-face {
   font-family: "Lora";
-  src: url("/fonts/optimized/53c6817f7682/lora-variable.woff2") format("woff2");
+  src: url("/fonts/lora-variable.ttf") format("truetype");
   font-display: swap;
   font-style: normal;
   font-weight: 400 700;
@@ -20,7 +20,7 @@
 
 @font-face {
   font-family: "Softura";
-  src: url("/fonts/optimized/8bb860379879/softura.woff2") format("woff2");
+  src: url("/fonts/softura.otf") format("opentype");
   font-display: swap;
   font-style: normal;
   font-weight: 400 700;
@@ -28,7 +28,7 @@
 
 @font-face {
   font-family: "Lato";
-  src: url("/fonts/optimized/e82542aed829/lato-regular.woff2") format("woff2");
+  src: url("/fonts/lato-regular.ttf") format("truetype");
   font-display: swap;
   font-style: normal;
   font-weight: 400;
@@ -36,7 +36,7 @@
 
 @font-face {
   font-family: "Lato";
-  src: url("/fonts/optimized/d7f0b7f2570f/lato-bold.woff2") format("woff2");
+  src: url("/fonts/lato-bold.ttf") format("truetype");
   font-display: swap;
   font-style: normal;
   font-weight: 700;
@@ -44,7 +44,7 @@
 
 @font-face {
   font-family: "Lato";
-  src: url("/fonts/optimized/abf64cfa1464/lato-black.woff2") format("woff2");
+  src: url("/fonts/lato-black.ttf") format("truetype");
   font-display: swap;
   font-style: normal;
   font-weight: 900;
@@ -52,7 +52,7 @@
 
 @font-face {
   font-family: "Lato";
-  src: url("/fonts/optimized/3be26bf6973f/lato-italic.woff2") format("woff2");
+  src: url("/fonts/lato-italic.ttf") format("truetype");
   font-display: swap;
   font-style: italic;
   font-weight: 400;
